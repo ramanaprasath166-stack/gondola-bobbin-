@@ -88,7 +88,7 @@ const LEVELS = [
       firstDirection: -1,
     },
     guide: [
-      { action: "wind", sheave: 0, wraps: 1, text: "Welcome to Windly Ridge. Crosswinds alternate left and right, and cable sway follows the gust. Wind only in a calm window, or brace with B to steady the thread." },
+      { action: "wind", sheave: 0, wraps: 1, text: "Welcome to Windly Ridge. Crosswinds alternate left and right, and cable sway follows the gust. Unbraced gusts can also push you sideways in midair. Wind in a calm window or brace with B to steady thread and footing." },
       { action: "wind", sheave: 1, wraps: 1, text: "Check the forecast before each turn. If a gust is active, brace with B or wait for the next calm window; an unsafe attempt will not change wraps." },
       { action: "wind", sheave: 2, wraps: 1, text: "Wind Sheave C to 1 wrap. The gust direction tells you which neighbor an unbraced turn would affect." },
       { action: "wind", sheave: 1, wraps: 2, text: "Sheave B needs two more wraps. You can brace for a steady turn or wait out the short gust cycle." },
@@ -114,6 +114,13 @@ const WORLD_WIDTH = 200;
 const WORLD_HEIGHT = 125;
 const PLAYER_WIDTH = 7;
 const PLAYER_HEIGHT = 10;
+const FIXED_STEP = 1 / 120;
+const MAX_FRAME_DELTA = 0.1;
+const MAX_PHYSICS_STEPS = 12;
+const PLAYER_SPEED = 42;
+const PLAYER_GUST_FORCE = 48;
+const PLAYER_MAX_HORIZONTAL_SPEED = 52;
+const PLAYER_AIR_DRAG = 8;
 const PLATFORMS = [
   { x: 0, y: 91, width: 70 },
   { x: 77, y: 73, width: 45 },
@@ -142,6 +149,13 @@ function inflateRectangle(rectangle, horizontal, vertical) {
   };
 }
 
+function moveTowards(value, target, maximumChange) {
+  if (value < target) {
+    return Math.min(value + maximumChange, target);
+  }
+  return Math.max(value - maximumChange, target);
+}
+
 class Game {
   constructor(canvas, levels) {
     this.canvas = canvas;
@@ -159,6 +173,7 @@ class Game {
     this.running = false;
     this.frameId = null;
     this.previousTime = 0;
+    this.accumulator = 0;
     this.elapsed = 0;
     this.keys = new Set();
     this.unlockedLevels = 1;
@@ -222,6 +237,7 @@ class Game {
       this.frameId = null;
     }
     this.previousTime = 0;
+    this.accumulator = 0;
   }
 
   setLevel(index, resetScore) {
@@ -406,8 +422,8 @@ class Game {
 
     this.mechanic.toggleBrace();
     this.hint = this.mechanic.braced
-      ? "Brace secured. Crosswind gusts cannot divert thread."
-      : "Brace released. Watch the wind forecast before winding.";
+      ? "Brace secured. It steadies thread and resists gusts while airborne."
+      : "Brace released. Watch the wind forecast before winding or jumping.";
     this.render();
     return true;
   }
@@ -422,23 +438,35 @@ class Game {
       return;
     }
 
-    const deltaTime = this.previousTime === 0 ? 0 : Math.min((time - this.previousTime) / 1000, 0.05);
+    const deltaTime = this.previousTime === 0
+      ? 0
+      : Math.min(Math.max((time - this.previousTime) / 1000, 0), MAX_FRAME_DELTA);
     this.previousTime = time;
-    this.elapsed += deltaTime;
-    this.mechanic.update(deltaTime);
-    this.update(deltaTime);
+    this.accumulator = Math.min(this.accumulator + deltaTime, MAX_FRAME_DELTA);
+    let steps = 0;
+    while (this.accumulator >= FIXED_STEP && steps < MAX_PHYSICS_STEPS) {
+      this.elapsed += FIXED_STEP;
+      this.mechanic.update(FIXED_STEP);
+      this.update(FIXED_STEP);
+      this.accumulator -= FIXED_STEP;
+      steps += 1;
+    }
+    if (steps === MAX_PHYSICS_STEPS && this.accumulator >= FIXED_STEP) {
+      this.accumulator %= FIXED_STEP;
+    }
     this.render();
     this.frameId = requestAnimationFrame(this.onFrame);
   }
 
   update(deltaTime) {
+    const previousBounds = this.getPlayerBounds();
+    const previousBottom = previousBounds.y + previousBounds.height;
     const moveLeft = this.keys.has("arrowleft") || this.keys.has("a");
     const moveRight = this.keys.has("arrowright") || this.keys.has("d");
     const direction = Number(moveRight) - Number(moveLeft);
     const target = this.mouseTarget;
-    if (direction !== 0) {
-      this.player.velocityX = direction * 42;
-    } else if (target) {
+    let moveDirection = direction;
+    if (moveDirection === 0 && target) {
       const targetPlatform = PLATFORMS.find(
         (platform) => target.x >= platform.x && target.x <= platform.x + platform.width,
       );
@@ -452,34 +480,61 @@ class Game {
           ? currentPlatform.x + currentPlatform.width - PLAYER_WIDTH
           : currentPlatform.x;
         const distanceToEdge = edge - this.player.x;
-        this.player.velocityX = targetDirection * 42;
+        moveDirection = targetDirection;
         if (Math.abs(distanceToEdge) <= 4 && this.grounded) {
           this.jumpQueued = true;
         }
 
       } else {
         const distanceToTarget = target.x - (this.player.x + PLAYER_WIDTH / 2);
-        this.player.velocityX = Math.abs(distanceToTarget) > 1.5 ? Math.sign(distanceToTarget) * 42 : 0;
-        if (this.player.velocityX === 0 && target.action === "move") {
+        moveDirection = Math.abs(distanceToTarget) > 1.5 ? Math.sign(distanceToTarget) : 0;
+        if (moveDirection === 0 && target.action === "move") {
           this.mouseTarget = null;
         }
       }
-    } else {
-      this.player.velocityX = 0;
     }
+
+    const targetVelocity = moveDirection * PLAYER_SPEED;
+    let horizontalAcceleration = this.grounded ? 520 : 300;
+    if (moveDirection === 0) {
+      horizontalAcceleration = this.grounded ? 720 : PLAYER_AIR_DRAG;
+    }
+    this.player.velocityX = moveTowards(
+      this.player.velocityX,
+      targetVelocity,
+      horizontalAcceleration * deltaTime,
+    );
+    if (!this.grounded && this.mechanic.sway !== 0 && !this.mechanic.braced) {
+      this.player.velocityX = Math.max(
+        -PLAYER_MAX_HORIZONTAL_SPEED,
+        Math.min(
+          PLAYER_MAX_HORIZONTAL_SPEED,
+          this.player.velocityX + this.mechanic.sway * PLAYER_GUST_FORCE * deltaTime,
+        ),
+      );
+    }
+
     this.player.x += this.player.velocityX * deltaTime;
-    this.player.x = Math.max(0, Math.min(WORLD_WIDTH - PLAYER_WIDTH, this.player.x));
+    const boundedX = Math.max(0, Math.min(WORLD_WIDTH - PLAYER_WIDTH, this.player.x));
+    if (boundedX !== this.player.x) {
+      this.player.x = boundedX;
+      if ((boundedX === 0 && this.player.velocityX < 0) ||
+        (boundedX === WORLD_WIDTH - PLAYER_WIDTH && this.player.velocityX > 0)) {
+        this.player.velocityX = 0;
+      }
+    }
 
     if (this.jumpQueued) {
       if (this.grounded) {
         this.player.velocityY = -102;
         this.grounded = false;
+        if (this.mechanic.sway !== 0 && !this.mechanic.braced) {
+          this.hint = "The gust can push you sideways in midair. Brace with B or steer against it.";
+        }
       }
       this.jumpQueued = false;
     }
 
-    const previousBounds = this.getPlayerBounds();
-    const previousBottom = previousBounds.y + previousBounds.height;
     this.player.velocityY += 230 * deltaTime;
     this.player.y += this.player.velocityY * deltaTime;
     this.grounded = false;
@@ -487,23 +542,18 @@ class Game {
     if (this.player.velocityY >= 0) {
       const currentBounds = this.getPlayerBounds();
       const currentBottom = currentBounds.y + currentBounds.height;
+      const verticalTravel = currentBottom - previousBottom;
       for (const platform of PLATFORMS) {
-        const playerFootprint = {
-          x: currentBounds.x,
-          y: platform.y,
-          width: currentBounds.width,
-          height: 1,
-        };
-        const platformTop = {
-          x: platform.x,
-          y: platform.y,
-          width: platform.width,
-          height: 1,
-        };
+        if (previousBottom > platform.y || currentBottom < platform.y || verticalTravel <= 0) {
+          continue;
+        }
+
+        const crossingFraction = (platform.y - previousBottom) / verticalTravel;
+        const playerXAtLanding = previousBounds.x +
+          (currentBounds.x - previousBounds.x) * crossingFraction;
         if (
-          rectanglesOverlap(playerFootprint, platformTop) &&
-          previousBottom <= platform.y &&
-          currentBottom >= platform.y
+          playerXAtLanding < platform.x + platform.width &&
+          playerXAtLanding + PLAYER_WIDTH > platform.x
         ) {
           this.player.y = platform.y - PLAYER_HEIGHT;
           this.player.velocityY = 0;
@@ -516,6 +566,7 @@ class Game {
     if (this.player.y > WORLD_HEIGHT) {
       this.player.x = 12;
       this.player.y = 81;
+      this.player.velocityX = 0;
       this.player.velocityY = 0;
       this.mouseTarget = null;
       this.hint = "The valley caught you. Try that jump again!";
