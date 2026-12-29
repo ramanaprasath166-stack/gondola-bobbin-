@@ -1,11 +1,11 @@
 "use strict";
 
 const LEVELS = [
-  { name: "Pinevale Crossing", sky: "#9bd5ce", far: "#719fa3", near: "#456d78", ground: "#416b58", grass: "#8bc879", cable: "#334e58", spool: "#ed805f" },
-  { name: "Cloudbreak Pass", sky: "#a9c5e2", far: "#829cc2", near: "#566b9a", ground: "#435678", grass: "#a2c6a1", cable: "#35445f", spool: "#f1b65e" },
-  { name: "Sunspool Mesa", sky: "#efc88d", far: "#d99b76", near: "#aa695f", ground: "#78504c", grass: "#d7a367", cable: "#59464b", spool: "#82c5b5" },
-  { name: "Mosslight Woods", sky: "#afc99a", far: "#779b79", near: "#4b775f", ground: "#385947", grass: "#a1ca73", cable: "#344d44", spool: "#d994ca" },
-  { name: "Frostthread Summit", sky: "#b7d9df", far: "#91b5c5", near: "#587d99", ground: "#3d6078", grass: "#a9d2c8", cable: "#354f66", spool: "#f2ae77" },
+  { name: "Pinevale Crossing", sky: "#9bd5ce", far: "#719fa3", near: "#456d78", ground: "#416b58", grass: "#8bc879", cable: "#334e58", spool: "#ed805f", seam: [2, 1, 2] },
+  { name: "Cloudbreak Pass", sky: "#a9c5e2", far: "#829cc2", near: "#566b9a", ground: "#435678", grass: "#a2c6a1", cable: "#35445f", spool: "#f1b65e", seam: [3, 1, 2] },
+  { name: "Sunspool Mesa", sky: "#efc88d", far: "#d99b76", near: "#aa695f", ground: "#78504c", grass: "#d7a367", cable: "#59464b", spool: "#82c5b5", seam: [1, 3, 1] },
+  { name: "Mosslight Woods", sky: "#afc99a", far: "#779b79", near: "#4b775f", ground: "#385947", grass: "#a1ca73", cable: "#344d44", spool: "#d994ca", seam: [2, 3, 2] },
+  { name: "Frostthread Summit", sky: "#b7d9df", far: "#91b5c5", near: "#587d99", ground: "#3d6078", grass: "#a9d2c8", cable: "#354f66", spool: "#f2ae77", seam: [3, 2, 1] },
 ];
 
 const WORLD_WIDTH = 200;
@@ -43,22 +43,34 @@ class Game {
     this.previousTime = 0;
     this.elapsed = 0;
     this.keys = new Set();
+    this.mechanic = null;
     this.mouseTarget = null;
-    this.bobbins = [];
-    this.collected = 0;
     this.grounded = false;
     this.jumpQueued = false;
     this.player = { x: 12, y: 81, velocityX: 0, velocityY: 0 };
-    this.hint = "Click to walk or select. Gather three bobbins to board the gondola.";
+    this.hint = "Match the seam pattern by winding each sheave.";
     this.onFrame = this.onFrame.bind(this);
     this.onKeyDown = this.onKeyDown.bind(this);
     this.onKeyUp = this.onKeyUp.bind(this);
     this.onPointerDown = this.onPointerDown.bind(this);
+    this.onWindButton = this.onWindButton.bind(this);
+    this.onGearButton = this.onGearButton.bind(this);
+    this.onBraceButton = this.onBraceButton.bind(this);
 
     document.addEventListener("keydown", this.onKeyDown);
     document.addEventListener("keyup", this.onKeyUp);
     window.addEventListener("blur", () => this.keys.clear());
     this.canvas.addEventListener("pointerdown", this.onPointerDown);
+    document.querySelectorAll("[data-wind]").forEach((button) => {
+      button.addEventListener("click", this.onWindButton);
+    });
+    document.getElementById("gear-toggle").addEventListener("click", this.onGearButton);
+    document.getElementById("brace-toggle").addEventListener("click", this.onBraceButton);
+    this.mechanic = new window.SheaveMechanic(
+      levels,
+      (state) => this.updateMechanicUI(state),
+      () => this.onSeamComplete(),
+    );
     this.resetLevel();
   }
 
@@ -87,22 +99,21 @@ class Game {
 
     this.currentLevel = index;
     this.resetLevel();
+    this.mechanic.setLevel(index);
     this.render();
   }
 
   resetLevel() {
-    this.bobbins = BOBBINS.map((bobbin) => ({ ...bobbin, collected: false }));
-    this.collected = 0;
     this.player = { x: 12, y: 81, velocityX: 0, velocityY: 0 };
     this.grounded = false;
     this.jumpQueued = false;
     this.mouseTarget = null;
-    this.hint = "Click to walk or select. Gather three bobbins to board the gondola.";
+    this.hint = "Match the seam pattern by winding each sheave.";
   }
 
   onKeyDown(event) {
     const key = event.key.toLowerCase();
-    if (["arrowleft", "arrowright", "arrowup", " ", "w", "a", "d", "e"].includes(key)) {
+    if (["arrowleft", "arrowright", "arrowup", " ", "w", "a", "d", "e", "1", "2", "3"].includes(key)) {
       event.preventDefault();
     }
 
@@ -115,6 +126,21 @@ class Game {
     }
     if (!event.repeat && key === "e") {
       this.interact();
+    }
+    if (!event.repeat && ["1", "2", "3"].includes(key)) {
+      this.windSheave(Number(key) - 1);
+    }
+    if (!event.repeat && key === "g") {
+      this.mechanic.toggleCoupled();
+      this.hint = this.mechanic.coupled
+        ? "Gears coupled: winding a sheave also turns the next one clockwise."
+        : "Gears uncoupled: each sheave winds independently.";
+    }
+    if (!event.repeat && key === "b") {
+      this.mechanic.toggleBrace();
+      this.hint = this.mechanic.braced
+        ? "Crosswind brace set. Wind is steady."
+        : "Brace released. Gusts can sway thread into a neighboring sheave.";
     }
   }
 
@@ -130,16 +156,29 @@ class Game {
     const bounds = this.canvas.getBoundingClientRect();
     const x = ((event.clientX - bounds.left) / bounds.width) * WORLD_WIDTH;
     const y = ((event.clientY - bounds.top) / bounds.height) * WORLD_HEIGHT;
-    const bobbin = this.bobbins.find(
-      (item) => !item.collected && Math.abs(item.x - x) <= 5 && Math.abs(item.y - y) <= 6,
+    const sheaveIndex = BOBBINS.findIndex(
+      (item) => Math.abs(item.x - x) <= 5 && Math.abs(item.y - y) <= 6,
     );
 
-    if (bobbin) {
-      this.mouseTarget = { x: bobbin.x, y: bobbin.y, action: "collect", object: bobbin };
-      this.hint = "Heading over to the bobbin.";
+    if (sheaveIndex !== -1) {
+      if (this.isNearSheave(sheaveIndex)) {
+        this.windSheave(sheaveIndex);
+      } else {
+        this.mouseTarget = {
+          x: BOBBINS[sheaveIndex].x,
+          y: BOBBINS[sheaveIndex].y,
+          action: "wind",
+          sheaveIndex,
+        };
+        this.hint = `Heading to sheave ${String.fromCharCode(65 + sheaveIndex)}.`;
+      }
     } else if (Math.abs(GONDOLA.x - x) <= 8 && Math.abs(GONDOLA.y - y) <= 10) {
-      this.mouseTarget = { x: GONDOLA.x, y: 83, action: "interact" };
-      this.hint = "Heading over to the gondola.";
+      if (this.isNearGondola()) {
+        this.interact();
+      } else {
+        this.mouseTarget = { x: GONDOLA.x, y: 83, action: "interact" };
+        this.hint = "Heading over to the gondola.";
+      }
     } else {
       this.mouseTarget = { x, y, action: "move" };
       if (y < this.player.y - 6) {
@@ -147,6 +186,26 @@ class Game {
       }
       this.hint = "Walking to your marker. Click a bobbin or the gondola to interact.";
     }
+  }
+
+  onWindButton(event) {
+    this.windSheave(Number(event.currentTarget.dataset.wind));
+  }
+
+  onGearButton() {
+    this.mechanic.toggleCoupled();
+    this.hint = this.mechanic.coupled
+      ? "Gears coupled: winding a sheave also turns the next one clockwise."
+      : "Gears uncoupled: each sheave winds independently.";
+    this.render();
+  }
+
+  onBraceButton() {
+    this.mechanic.toggleBrace();
+    this.hint = this.mechanic.braced
+      ? "Crosswind brace set. Wind is steady."
+      : "Brace released. Gusts can sway thread into a neighboring sheave.";
+    this.render();
   }
 
   onFrame(time) {
@@ -157,6 +216,7 @@ class Game {
     const deltaTime = this.previousTime === 0 ? 0 : Math.min((time - this.previousTime) / 1000, 0.05);
     this.previousTime = time;
     this.elapsed += deltaTime;
+    this.mechanic.update(deltaTime);
     this.update(deltaTime);
     this.render();
     this.frameId = requestAnimationFrame(this.onFrame);
@@ -190,10 +250,7 @@ class Game {
       } else {
         const distanceToTarget = target.x - (this.player.x + PLAYER_WIDTH / 2);
         this.player.velocityX = Math.abs(distanceToTarget) > 1.5 ? Math.sign(distanceToTarget) * 42 : 0;
-        if (this.player.velocityX === 0 && target.action === "interact") {
-          this.mouseTarget = null;
-          this.interact();
-        } else if (this.player.velocityX === 0 && target.action === "move") {
+        if (this.player.velocityX === 0 && target.action === "move") {
           this.mouseTarget = null;
         }
       }
@@ -237,44 +294,100 @@ class Game {
       this.hint = "The valley caught you. Try that jump again!";
     }
 
-    for (const bobbin of this.bobbins) {
-      const touches = !bobbin.collected &&
-        this.player.x < bobbin.x + 4 &&
-        this.player.x + PLAYER_WIDTH > bobbin.x - 4 &&
-        this.player.y < bobbin.y + 5 &&
-        this.player.y + PLAYER_HEIGHT > bobbin.y - 4;
-      if (touches) {
-        this.collectBobbin(bobbin);
-      }
+    if (this.mouseTarget && this.mouseTarget.action === "wind" &&
+      this.isNearSheave(this.mouseTarget.sheaveIndex)) {
+      const sheaveIndex = this.mouseTarget.sheaveIndex;
+      this.mouseTarget = null;
+      this.windSheave(sheaveIndex);
+    } else if (this.mouseTarget && this.mouseTarget.action === "interact" &&
+      this.isNearGondola()) {
+      this.mouseTarget = null;
+      this.interact();
     }
   }
 
-  collectBobbin(bobbin) {
-    if (bobbin.collected) {
+  isNearSheave(index) {
+    const playerCenter = this.player.x + PLAYER_WIDTH / 2;
+    const platform = PLATFORMS.find(
+      (item) => BOBBINS[index].x >= item.x && BOBBINS[index].x <= item.x + item.width,
+    );
+    return Math.abs(playerCenter - BOBBINS[index].x) < 11 &&
+      Boolean(platform) &&
+      Math.abs(this.player.y + PLAYER_HEIGHT - platform.y) < 14;
+  }
+
+  isNearGondola() {
+    const playerCenter = this.player.x + PLAYER_WIDTH / 2;
+    return Math.abs(playerCenter - GONDOLA.x) < 13 &&
+      Math.abs(this.player.y + PLAYER_HEIGHT - 83) < 13;
+  }
+
+  windSheave(index) {
+    if (!this.mechanic.wind(index)) {
+      this.hint = "That seam is already complete. Head to the gondola.";
+      this.render();
       return;
     }
 
-    bobbin.collected = true;
-    this.collected += 1;
-    if (this.mouseTarget && this.mouseTarget.object === bobbin) {
-      this.mouseTarget = null;
+    if (!this.mechanic.complete) {
+      const gustText = this.mechanic.sway !== 0 && !this.mechanic.braced
+        ? " The crosswind nudged its neighbor."
+        : "";
+      this.hint = `Wound sheave ${String.fromCharCode(65 + index)}.${gustText}`;
+      this.render();
     }
-    this.hint = this.collected === BOBBINS.length
-      ? "All bobbins aboard! Reach the gondola and press E."
-      : `Bobbin collected! ${BOBBINS.length - this.collected} to go.`;
+  }
+
+  onSeamComplete() {
+    this.hint = "Seam matched! Head to the gondola and press E to ride on.";
+    this.render();
+  }
+
+  updateMechanicUI(state) {
+    const pattern = document.getElementById("seam-pattern");
+    pattern.replaceChildren();
+    state.pattern.forEach((wraps, index) => {
+      const marker = document.createElement("span");
+      marker.className = "pattern-mark";
+      marker.textContent = `${String.fromCharCode(65 + index)} · ${wraps}`;
+      pattern.appendChild(marker);
+    });
+
+    state.wraps.forEach((wraps, index) => {
+      document.getElementById(`winding-${index}`).textContent = String(wraps);
+      document.getElementById(`sheave-${index}`).setAttribute(
+        "aria-label",
+        `Wind sheave ${String.fromCharCode(65 + index)}. Current wraps ${wraps}; target ${state.pattern[index]}.`,
+      );
+    });
+    document.getElementById("thread-progress").textContent = `${state.matchedCount} / 3`;
+    document.getElementById("matched-progress").textContent = `${state.matchedCount} / 3`;
+    const windState = document.getElementById("wind-state");
+    windState.textContent = state.sway === 0
+      ? "Crosswind: calm"
+      : `Crosswind: ${state.sway > 0 ? "right" : "left"}${state.braced ? " · braced" : " · gusting"}`;
+    windState.dataset.sway = String(state.sway);
+    document.getElementById("gear-toggle").setAttribute("aria-pressed", String(state.coupled));
+    document.getElementById("gear-toggle").textContent =
+      `Gear coupling: ${state.coupled ? "on" : "off"} · G`;
+    document.getElementById("brace-toggle").setAttribute("aria-pressed", String(state.braced));
+    document.getElementById("brace-toggle").textContent =
+      `Crosswind brace: ${state.braced ? "on" : "off"} · B`;
   }
 
   interact() {
-    const playerCenter = this.player.x + PLAYER_WIDTH / 2;
-    const closeToGondola = Math.abs(playerCenter - GONDOLA.x) < 13 &&
-      Math.abs(this.player.y + PLAYER_HEIGHT - 83) < 13;
-
-    if (!closeToGondola) {
-      this.hint = "Get close to the little gondola first.";
+    const sheaveIndex = BOBBINS.findIndex((_, index) => this.isNearSheave(index));
+    if (sheaveIndex !== -1) {
+      this.windSheave(sheaveIndex);
       return;
     }
-    if (this.collected < BOBBINS.length) {
-      this.hint = `The gondola needs ${BOBBINS.length - this.collected} more bobbin${this.collected === BOBBINS.length - 1 ? "" : "s"}.`;
+
+    if (!this.isNearGondola()) {
+      this.hint = "Get close to a sheave to wind it, or the gondola to board.";
+      return;
+    }
+    if (!this.mechanic.complete) {
+      this.hint = "Match all three seam marks before boarding the gondola.";
       return;
     }
 
@@ -284,7 +397,7 @@ class Game {
     }
 
     this.setLevel(this.currentLevel + 1);
-    this.hint = "New route! Gather its three bobbins.";
+    this.hint = "New seam pattern. Wind the three sheaves.";
   }
 
   drawMountain(context, center, base, height, color) {
@@ -305,13 +418,10 @@ class Game {
     context.fillRect(x + 4, y + 7, 12, 2);
   }
 
-  drawBobbin(context, bobbin, level) {
-    if (bobbin.collected) {
-      return;
-    }
-
+  drawBobbin(context, bobbin, level, index) {
     const x = Math.round(bobbin.x);
-    const y = Math.round(bobbin.y + Math.sin(this.elapsed * 3 + bobbin.x) * 1.4);
+    const y = Math.round(bobbin.y);
+    const wraps = this.mechanic.wraps[index];
     context.fillStyle = "#283d49";
     context.fillRect(x - 4, y - 4, 9, 10);
     context.fillStyle = "#f4d28a";
@@ -321,6 +431,15 @@ class Game {
     context.fillRect(x - 2, y - 1, 5, 4);
     context.fillStyle = "#fff0bc";
     context.fillRect(x - 1, y, 3, 1);
+    for (let wrap = 0; wrap < wraps; wrap += 1) {
+      context.fillStyle = wrap % 2 === 0 ? "#fff0bc" : level.spool;
+      context.fillRect(x - 2, y + 4 + wrap, 5, 1);
+    }
+    context.fillStyle = "#283d49";
+    for (let pip = 0; pip < 3; pip += 1) {
+      context.fillStyle = pip < wraps ? "#f4d28a" : "#596b68";
+      context.fillRect(x - 3 + pip * 3, y + 7, 2, 1);
+    }
   }
 
   drawGondola(context, x, y) {
@@ -358,7 +477,7 @@ class Game {
     context.fillRect(24, 15, 9, 2);
     context.fillRect(157, 14, 3, 17);
     context.fillRect(154, 14, 9, 2);
-    const hangingY = 27 + Math.round(Math.sin(this.elapsed * 1.5) * 2);
+    const hangingY = 27 + Math.round(Math.sin(this.elapsed * 1.5) * 2) + this.mechanic.sway;
     this.drawGondola(context, 111, hangingY);
 
     for (const platform of PLATFORMS) {
@@ -372,6 +491,15 @@ class Game {
       }
     }
 
+    const threadSway = this.mechanic.braced ? 0 : this.mechanic.sway;
+    context.strokeStyle = "#ead6a4";
+    context.lineWidth = 1;
+    context.beginPath();
+    context.moveTo(BOBBINS[0].x, BOBBINS[0].y);
+    context.quadraticCurveTo(72, 83 + threadSway * 3, BOBBINS[1].x, BOBBINS[1].y);
+    context.quadraticCurveTo(127, 71 + threadSway * 3, BOBBINS[2].x, BOBBINS[2].y);
+    context.stroke();
+
     context.fillStyle = "#405c61";
     context.fillRect(166, 73, 21, 10);
     context.fillStyle = "#e9c174";
@@ -381,12 +509,12 @@ class Game {
     context.fillRect(179, 75, 5, 5);
     context.fillStyle = "#354d59";
     context.fillRect(175, 75, 3, 8);
-    context.fillStyle = this.collected === BOBBINS.length ? "#f5d276" : "#b78560";
+    context.fillStyle = this.mechanic.complete ? "#f5d276" : "#b78560";
     context.fillRect(173, 68, 7, 4);
 
-    for (const bobbin of this.bobbins) {
-      this.drawBobbin(context, bobbin, level);
-    }
+    BOBBINS.forEach((bobbin, index) => {
+      this.drawBobbin(context, bobbin, level, index);
+    });
 
     if (this.mouseTarget) {
       const markerX = Math.round(this.mouseTarget.x);
@@ -423,8 +551,6 @@ class Game {
     document.getElementById("level-name").textContent = level.name;
     document.getElementById("level-count").textContent =
       `${this.currentLevel + 1} / ${this.levels.length}`;
-    document.getElementById("spool-count").textContent =
-      `${this.collected} / ${BOBBINS.length}`;
     document.getElementById("game-hint").textContent = this.hint;
   }
 }

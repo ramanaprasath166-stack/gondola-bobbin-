@@ -78,6 +78,152 @@ h1 {
   color: #f1c97e;
 }
 
+.loom-panel {
+  padding: 14px 16px 13px;
+  border-top: 1px solid #53686a;
+  background: #1b2b30;
+}
+
+.loom-heading,
+.wind-readout {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.loom-label {
+  display: block;
+  margin-bottom: 7px;
+  color: #9eb5ad;
+  font-size: 0.7rem;
+  font-weight: 700;
+  letter-spacing: 0.09em;
+  text-transform: uppercase;
+}
+
+.seam-pattern {
+  display: flex;
+  gap: 6px;
+}
+
+.pattern-mark {
+  min-width: 54px;
+  padding: 4px 8px;
+  border: 1px solid #526b68;
+  border-radius: 4px;
+  background: #273b3c;
+  color: #f2d594;
+  font-size: 0.78rem;
+  font-weight: 700;
+  text-align: center;
+}
+
+.wind-readout {
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  color: #a9b8b6;
+  font-size: 0.75rem;
+}
+
+.wind-state[data-sway="-1"],
+.wind-state[data-sway="1"] {
+  color: #f1c97e;
+}
+
+.match-readout strong {
+  margin-left: 4px;
+  color: #d7e5dc;
+}
+
+.sheave-controls {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+  margin-top: 12px;
+}
+
+.sheave-button,
+.loom-toggle {
+  border: 1px solid #526b68;
+  border-radius: 6px;
+  background: #22373a;
+  color: #e7ece0;
+  font: inherit;
+  cursor: pointer;
+  transition: background-color 120ms ease, border-color 120ms ease, transform 120ms ease;
+}
+
+.sheave-button {
+  min-height: 58px;
+  display: grid;
+  grid-template-columns: 1fr auto;
+  align-items: center;
+  gap: 2px 8px;
+  padding: 7px 10px;
+  text-align: left;
+}
+
+.sheave-button span {
+  font-size: 0.8rem;
+  font-weight: 700;
+}
+
+.sheave-button strong {
+  grid-column: 2;
+  grid-row: 1 / span 2;
+  color: #f1c97e;
+  font-size: 1.3rem;
+}
+
+.sheave-button small {
+  color: #9eb5ad;
+  font-size: 0.68rem;
+}
+
+.sheave-button:hover,
+.loom-toggle:hover {
+  border-color: #9cc8b4;
+  background: #2b4747;
+}
+
+.sheave-button:active,
+.loom-toggle:active {
+  transform: translateY(1px);
+}
+
+.sheave-button:focus-visible,
+.loom-toggle:focus-visible {
+  outline: 2px solid #f1c97e;
+  outline-offset: 2px;
+}
+
+.loom-tools {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 8px;
+}
+
+.loom-toggle {
+  min-height: 32px;
+  padding: 5px 9px;
+  font-size: 0.73rem;
+}
+
+.loom-toggle[aria-pressed="true"] {
+  border-color: #b7d893;
+  background: #31483e;
+  color: #dbf0b4;
+}
+
+.loom-help {
+  margin: 9px 0 0;
+  color: #9eb5ad;
+  font-size: 0.7rem;
+  line-height: 1.45;
+}
+
 canvas {
   display: block;
   width: 100%;
@@ -138,5 +284,26 @@ kbd {
 
   .controls-hint {
     flex-wrap: wrap;
+  }
+
+  .loom-panel {
+    padding: 12px 10px;
+  }
+
+  .loom-heading {
+    align-items: flex-start;
+  }
+
+  .wind-readout {
+    gap: 4px;
+    text-align: right;
+  }
+
+  .sheave-button {
+    padding: 7px;
+  }
+
+  .sheave-button span {
+    font-size: 0.72rem;
   }
 }

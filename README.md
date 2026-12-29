@@ -7,13 +7,19 @@ reusable animation loop configured for five levels.
 
 - `index.html` contains the game page and canvas.
 - `css/style.css` contains the page and canvas presentation.
-- `js/game.js` defines the five level configurations and `Game` loop.
+- `js/game.js` defines the five level configurations, `Game` loop, rendering,
+  and player controls.
+- `js/sheave-mechanic.js` contains reusable winding, gear-coupling, seam-match,
+  and crosswind logic.
 - `assets/` is reserved for images, audio, and other game resources.
 
-Open `index.html` in a browser to play. Move with A/D or the arrow keys, jump
-with Space, or click a spot to walk there. Click a bobbin or the gondola to
-walk to and interact with it. Collect all three bobbins in each route, then
-press E near the gondola to continue.
+Open `index.html` in a browser to play. Match each route's target seam by
+winding sheaves A, B, and C with keys 1–3, the on-screen buttons, or E while
+near a sheave. Gear coupling (G) winds the next sheave too; an unbraced
+crosswind can sway thread into a neighbor. Brace with B to wind steadily.
+Click a sheave to walk over and wind it. Once all three wraps match the seam,
+reach the gondola and press E to continue.
 
-Level configuration, drawing, and input are in `js/game.js`; call
-`game.setLevel(index)` to render another configured level.
+Level configuration, drawing, and input are in `js/game.js`; the reusable
+wind/coupling/crosswind logic is in `js/sheave-mechanic.js`. Call
+`game.setLevel(index)` to load another configured level.

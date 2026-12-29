@@ -3,9 +3,10 @@
   <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
-    <meta name="description" content="A five-level canvas game foundation.">
+    <meta name="description" content="A five-level pixel-art cableway game.">
     <title>Gondola Bobbin</title>
     <link rel="stylesheet" href="css/style.css">
+    <script src="js/sheave-mechanic.js" defer></script>
     <script src="js/game.js" defer></script>
   </head>
   <body>
@@ -18,21 +19,49 @@
         <div class="game-status" aria-live="polite">
           <span id="level-name">Level 1</span>
           <span id="level-count">1 / 5</span>
-          <span class="spool-status">Bobbin thread <strong id="spool-count">0 / 3</strong></span>
+          <span class="spool-status">Seams aligned <strong id="thread-progress">0 / 3</strong></span>
         </div>
         <canvas
           id="game-canvas"
           width="800"
           height="500"
           tabindex="0"
-          aria-label="Pixel-art gondola valley. Use A and D or arrow keys to move, space to jump, or click a spot to walk there. Click bobbins to walk to them and the gondola to board."
+          aria-label="Pixel-art cableway. Wind three sheaves to match the seam pattern, then reach the gondola. Use keyboard or mouse controls."
         >
           Your browser does not support the HTML canvas element.
         </canvas>
+        <section class="loom-panel" aria-label="Thread winding controls">
+          <div class="loom-heading">
+            <div>
+              <span class="loom-label">Target seam · wraps A / B / C</span>
+              <div id="seam-pattern" class="seam-pattern" aria-label="Target seam pattern"></div>
+            </div>
+            <div class="wind-readout">
+              <span id="wind-state" class="wind-state" data-sway="0" aria-live="polite">Crosswind: calm</span>
+              <span class="match-readout">Aligned <strong id="matched-progress">0 / 3</strong></span>
+            </div>
+          </div>
+          <div class="sheave-controls">
+            <button id="sheave-0" class="sheave-button" type="button" data-wind="0">
+              <span>Sheave A</span><strong id="winding-0">0</strong><small>Wind · 1</small>
+            </button>
+            <button id="sheave-1" class="sheave-button" type="button" data-wind="1">
+              <span>Sheave B</span><strong id="winding-1">0</strong><small>Wind · 2</small>
+            </button>
+            <button id="sheave-2" class="sheave-button" type="button" data-wind="2">
+              <span>Sheave C</span><strong id="winding-2">0</strong><small>Wind · 3</small>
+            </button>
+          </div>
+          <div class="loom-tools">
+            <button id="gear-toggle" class="loom-toggle" type="button" aria-pressed="false">Gear coupling: off · G</button>
+            <button id="brace-toggle" class="loom-toggle" type="button" aria-pressed="false">Crosswind brace: off · B</button>
+          </div>
+          <p class="loom-help">Wind sheaves with 1–3, click a sheave, or press E beside one. Wraps cycle 0–3. Coupled gears turn the next sheave; an unbraced gust can nudge a neighbor.</p>
+        </section>
       </section>
       <div class="game-footer">
-        <p id="game-hint" class="game-hint" aria-live="polite">Click to walk or select. Gather three bobbins to board the gondola.</p>
-        <p class="controls-hint"><span>Move <kbd>A</kbd><kbd>D</kbd> / <kbd>←</kbd><kbd>→</kbd></span><span>Jump <kbd>Space</kbd></span><span>Interact <kbd>E</kbd></span><span>Mouse click: move / select</span></p>
+        <p id="game-hint" class="game-hint" aria-live="polite">Match the seam pattern by winding each sheave.</p>
+        <p class="controls-hint"><span>Move <kbd>A</kbd><kbd>D</kbd> / <kbd>←</kbd><kbd>→</kbd></span><span>Jump <kbd>Space</kbd></span><span>Wind <kbd>1</kbd>–<kbd>3</kbd> / <kbd>E</kbd> nearby</span><span>Couple <kbd>G</kbd> · Brace <kbd>B</kbd></span></p>
       </div>
     </main>
   </body>
