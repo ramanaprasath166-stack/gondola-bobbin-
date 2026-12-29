@@ -43,21 +43,22 @@ class Game {
     this.previousTime = 0;
     this.elapsed = 0;
     this.keys = new Set();
+    this.mouseTarget = null;
     this.bobbins = [];
     this.collected = 0;
     this.grounded = false;
     this.jumpQueued = false;
     this.player = { x: 12, y: 81, velocityX: 0, velocityY: 0 };
-    this.hint = "Gather the three bobbins, then press E at the gondola.";
+    this.hint = "Click to walk or select. Gather three bobbins to board the gondola.";
     this.onFrame = this.onFrame.bind(this);
     this.onKeyDown = this.onKeyDown.bind(this);
     this.onKeyUp = this.onKeyUp.bind(this);
-    this.onCanvasClick = this.onCanvasClick.bind(this);
+    this.onPointerDown = this.onPointerDown.bind(this);
 
     document.addEventListener("keydown", this.onKeyDown);
     document.addEventListener("keyup", this.onKeyUp);
     window.addEventListener("blur", () => this.keys.clear());
-    this.canvas.addEventListener("click", this.onCanvasClick);
+    this.canvas.addEventListener("pointerdown", this.onPointerDown);
     this.resetLevel();
   }
 
@@ -95,7 +96,8 @@ class Game {
     this.player = { x: 12, y: 81, velocityX: 0, velocityY: 0 };
     this.grounded = false;
     this.jumpQueued = false;
-    this.hint = "Gather the three bobbins, then press E at the gondola.";
+    this.mouseTarget = null;
+    this.hint = "Click to walk or select. Gather three bobbins to board the gondola.";
   }
 
   onKeyDown(event) {
@@ -105,6 +107,9 @@ class Game {
     }
 
     this.keys.add(key);
+    if (["arrowleft", "arrowright", "arrowup", " ", "w", "a", "d"].includes(key)) {
+      this.mouseTarget = null;
+    }
     if (!event.repeat && [" ", "arrowup", "w"].includes(key)) {
       this.jumpQueued = true;
     }
@@ -117,7 +122,11 @@ class Game {
     this.keys.delete(event.key.toLowerCase());
   }
 
-  onCanvasClick(event) {
+  onPointerDown(event) {
+    if (event.button !== 0) {
+      return;
+    }
+
     const bounds = this.canvas.getBoundingClientRect();
     const x = ((event.clientX - bounds.left) / bounds.width) * WORLD_WIDTH;
     const y = ((event.clientY - bounds.top) / bounds.height) * WORLD_HEIGHT;
@@ -126,9 +135,17 @@ class Game {
     );
 
     if (bobbin) {
-      this.collectBobbin(bobbin);
+      this.mouseTarget = { x: bobbin.x, y: bobbin.y, action: "collect", object: bobbin };
+      this.hint = "Heading over to the bobbin.";
     } else if (Math.abs(GONDOLA.x - x) <= 8 && Math.abs(GONDOLA.y - y) <= 10) {
-      this.interact();
+      this.mouseTarget = { x: GONDOLA.x, y: 83, action: "interact" };
+      this.hint = "Heading over to the gondola.";
+    } else {
+      this.mouseTarget = { x, y, action: "move" };
+      if (y < this.player.y - 6) {
+        this.jumpQueued = true;
+      }
+      this.hint = "Walking to your marker. Click a bobbin or the gondola to interact.";
     }
   }
 
@@ -148,7 +165,41 @@ class Game {
   update(deltaTime) {
     const moveLeft = this.keys.has("arrowleft") || this.keys.has("a");
     const moveRight = this.keys.has("arrowright") || this.keys.has("d");
-    this.player.velocityX = (Number(moveRight) - Number(moveLeft)) * 42;
+    const direction = Number(moveRight) - Number(moveLeft);
+    const target = this.mouseTarget;
+    if (direction !== 0) {
+      this.player.velocityX = direction * 42;
+    } else if (target) {
+      const targetPlatform = PLATFORMS.find(
+        (platform) => target.x >= platform.x && target.x <= platform.x + platform.width,
+      );
+      const currentPlatform = this.grounded
+        ? PLATFORMS.find((platform) => Math.abs(this.player.y + PLAYER_HEIGHT - platform.y) < 1)
+        : null;
+      const targetDirection = Math.sign(target.x - (this.player.x + PLAYER_WIDTH / 2));
+
+      if (currentPlatform && targetPlatform && currentPlatform !== targetPlatform) {
+        const edge = targetDirection > 0
+          ? currentPlatform.x + currentPlatform.width - PLAYER_WIDTH
+          : currentPlatform.x;
+        const distanceToEdge = edge - this.player.x;
+        this.player.velocityX = targetDirection * 42;
+        if (Math.abs(distanceToEdge) <= 4 && this.grounded) {
+          this.jumpQueued = true;
+        }
+      } else {
+        const distanceToTarget = target.x - (this.player.x + PLAYER_WIDTH / 2);
+        this.player.velocityX = Math.abs(distanceToTarget) > 1.5 ? Math.sign(distanceToTarget) * 42 : 0;
+        if (this.player.velocityX === 0 && target.action === "interact") {
+          this.mouseTarget = null;
+          this.interact();
+        } else if (this.player.velocityX === 0 && target.action === "move") {
+          this.mouseTarget = null;
+        }
+      }
+    } else {
+      this.player.velocityX = 0;
+    }
     this.player.x += this.player.velocityX * deltaTime;
     this.player.x = Math.max(0, Math.min(WORLD_WIDTH - PLAYER_WIDTH, this.player.x));
 
@@ -205,6 +256,9 @@ class Game {
 
     bobbin.collected = true;
     this.collected += 1;
+    if (this.mouseTarget && this.mouseTarget.object === bobbin) {
+      this.mouseTarget = null;
+    }
     this.hint = this.collected === BOBBINS.length
       ? "All bobbins aboard! Reach the gondola and press E."
       : `Bobbin collected! ${BOBBINS.length - this.collected} to go.`;
@@ -332,6 +386,16 @@ class Game {
 
     for (const bobbin of this.bobbins) {
       this.drawBobbin(context, bobbin, level);
+    }
+
+    if (this.mouseTarget) {
+      const markerX = Math.round(this.mouseTarget.x);
+      const markerY = Math.round(this.mouseTarget.y);
+      context.fillStyle = "#fff0bc";
+      context.fillRect(markerX - 1, markerY - 6, 2, 3);
+      context.fillRect(markerX - 1, markerY + 4, 2, 3);
+      context.fillRect(markerX - 6, markerY - 1, 3, 2);
+      context.fillRect(markerX + 4, markerY - 1, 3, 2);
     }
 
     const playerX = Math.round(this.player.x);

@@ -24,14 +24,15 @@
           id="game-canvas"
           width="800"
           height="500"
-          aria-label="Pixel-art gondola valley. Use A and D or arrow keys to move, space to jump. Gather bobbins and press E near the gondola."
+          tabindex="0"
+          aria-label="Pixel-art gondola valley. Use A and D or arrow keys to move, space to jump, or click a spot to walk there. Click bobbins to walk to them and the gondola to board."
         >
           Your browser does not support the HTML canvas element.
         </canvas>
       </section>
       <div class="game-footer">
-        <p id="game-hint" class="game-hint" aria-live="polite">Gather the three bobbins, then press E at the gondola.</p>
-        <p class="controls-hint">Move <kbd>A</kbd><kbd>D</kbd> / <kbd>←</kbd><kbd>→</kbd><span>Jump <kbd>Space</kbd></span><span>Interact <kbd>E</kbd></span></p>
+        <p id="game-hint" class="game-hint" aria-live="polite">Click to walk or select. Gather three bobbins to board the gondola.</p>
+        <p class="controls-hint"><span>Move <kbd>A</kbd><kbd>D</kbd> / <kbd>←</kbd><kbd>→</kbd></span><span>Jump <kbd>Space</kbd></span><span>Interact <kbd>E</kbd></span><span>Mouse click: move / select</span></p>
       </div>
     </main>
   </body>
