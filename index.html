@@ -18,17 +18,21 @@
         <div class="game-status" aria-live="polite">
           <span id="level-name">Level 1</span>
           <span id="level-count">1 / 5</span>
+          <span class="spool-status">Bobbin thread <strong id="spool-count">0 / 3</strong></span>
         </div>
         <canvas
           id="game-canvas"
           width="800"
           height="500"
-          aria-label="Game play area, 800 by 500 pixels"
+          aria-label="Pixel-art gondola valley. Use A and D or arrow keys to move, space to jump. Gather bobbins and press E near the gondola."
         >
           Your browser does not support the HTML canvas element.
         </canvas>
       </section>
-      <p class="game-hint">The game canvas is ready.</p>
+      <div class="game-footer">
+        <p id="game-hint" class="game-hint" aria-live="polite">Gather the three bobbins, then press E at the gondola.</p>
+        <p class="controls-hint">Move <kbd>A</kbd><kbd>D</kbd> / <kbd>←</kbd><kbd>→</kbd><span>Jump <kbd>Space</kbd></span><span>Interact <kbd>E</kbd></span></p>
+      </div>
     </main>
   </body>
 </html>
