@@ -33,10 +33,6 @@ class LevelObjectiveTracker {
     if (this.status !== "active") {
       return false;
     }
-    if (this.levels[this.levelIndex].freeWinding) {
-      return true;
-    }
-
     const objective = this.objectives[this.stepIndex];
     const wrapsMatch = objective && objective.expectedWraps
       ? objective.expectedWraps.every((wraps, index) => wraps === nextWraps[index])
@@ -51,8 +47,11 @@ class LevelObjectiveTracker {
     const windIsSafe = objective && (
       objective.safeWind !== true || braced || windPhase === "calm"
     );
+    const timingMatches = objective && (
+      objective.windPhase === undefined || objective.windPhase === windPhase
+    );
     if (!objective || objective.action !== "wind" || objective.sheave !== sheave ||
-      !wrapsMatch || !couplingMatches || !braceMatches || !windIsSafe) {
+      !wrapsMatch || !couplingMatches || !braceMatches || !windIsSafe || !timingMatches) {
       this.recordMistake();
       return false;
     }

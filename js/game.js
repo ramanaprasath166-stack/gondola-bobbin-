@@ -117,26 +117,37 @@ const LEVELS = [
     spool: "#f0bd77",
     seam: [2, 3, 2],
     spoolBudget: 5,
-    freeBrace: true,
-    freeWinding: true,
+    chargeMistimedSpool: true,
     windSchedule: {
-      initialCalm: 2,
+      initialCalm: 2.5,
       calmDuration: 1.5,
       warningDuration: 1.5,
       gustDuration: 2.5,
       firstDirection: 1,
     },
     guide: [
-      { action: "couple", coupled: true, text: "Welcome to Frostthread Gear Workshop. You have five spools and four turns in the planned route. Couple the gear train before routing thread." },
+      { action: "couple", coupled: true, text: "Welcome to Frostthread Gear Workshop. Five spools allow four planned turns and one timing slip. Couple the train, then brace before winding." },
+      { action: "brace", braced: true, text: "The brace blocks thread drift through the first three coupled turns. A mistimed final turn will cost the spare spool." },
       { action: "wind", sheave: 0, wraps: 1, text: "Coupled turns add a wrap to the selected sheave and its neighbor. Wind A once: A · 1, B · 1, C · 0." },
       { action: "wind", sheave: 1, wraps: 2, text: "Route through B next. Its gear transfers a wrap to C: A · 1, B · 2, C · 1." },
-      { action: "wind", sheave: 2, wraps: 2, text: "Wind C once while coupled to bring A · 2, B · 2, C · 2. Watch the crosswind; a diverted turn still spends a spool." },
+      { action: "wind", sheave: 2, wraps: 2, text: "Wind C once while coupled to bring A · 2, B · 2, C · 2. Keep the brace set through gusts; one mistimed attempt is the only spare spool." },
       { action: "couple", coupled: false, text: "The A and C counts now match. Uncouple before the final B turn so the gear does not over-wind C." },
-      { action: "wind", sheave: 1, wraps: 3, text: "Wind B once independently. That completes A · 2, B · 3, C · 2 with one spare spool." },
+      { action: "brace", braced: false, text: "Release the brace for the final timed route. Wait through any gust; the last turn must land in the brief calm window." },
+      { action: "wind", sheave: 1, wraps: 3, text: "Wind B once independently during calm. A late or early attempt wastes a spool, but one spare turn is reserved for recovery." },
       { action: "board", text: "The seam is aligned. Reach the gondola and press E to finish the frozen workshop route." },
     ],
+    maxMistakes: 3,
+    cleanReward: 200,
     objectives: [
-      { action: "board", label: "Route the seam with five spools, then board", reward: 400 },
+      { action: "couple", coupled: true, label: "Couple the gear train", reward: 100 },
+      { action: "brace", braced: true, label: "Brace for the three coupled turns", reward: 100 },
+      { action: "wind", sheave: 0, coupled: true, braced: true, safeWind: true, expectedWraps: [1, 1, 0], label: "Wind A and transfer one wrap to B", reward: 100 },
+      { action: "wind", sheave: 1, coupled: true, braced: true, safeWind: true, expectedWraps: [1, 2, 1], label: "Route B's wrap to C", reward: 100 },
+      { action: "wind", sheave: 2, coupled: true, braced: true, safeWind: true, expectedWraps: [2, 2, 2], label: "Route C's wrap back to A", reward: 100 },
+      { action: "couple", coupled: false, label: "Uncouple before the final B turn", reward: 100 },
+      { action: "brace", braced: false, label: "Release the brace for the calm window", reward: 100 },
+      { action: "wind", sheave: 1, coupled: false, braced: false, safeWind: true, windPhase: "calm", expectedWraps: [2, 3, 2], label: "Wind B independently during calm", reward: 150 },
+      { action: "board", label: "Board the gondola", reward: 300 },
     ],
   },
   { name: "Frostthread Summit", sky: "#b7d9df", far: "#91b5c5", near: "#587d99", ground: "#3d6078", grass: "#a9d2c8", cable: "#354f66", spool: "#f2ae77", seam: [3, 2, 1] },
@@ -404,11 +415,7 @@ class Game {
     }
 
     const nextCoupled = !this.mechanic.coupled;
-    if (
-      this.objectives.active &&
-      !this.levels[this.currentLevel].freeWinding &&
-      !this.objectives.tryCouple(nextCoupled)
-    ) {
+    if (this.objectives.active && !this.objectives.tryCouple(nextCoupled)) {
       this.hint = this.objectives.status === "lost"
         ? "Too many incorrect actions. Retry this level."
         : `Follow the current objective. ${this.objectives.mistakes} / ${this.objectives.maxMistakes} mistakes.`;
@@ -449,6 +456,8 @@ class Game {
         this.hint = "Too many incorrect actions. Retry this level.";
       } else if (objective && objective.braced === true && !nextBraced) {
         this.hint = `Keep the brace set until the route is clear. ${this.objectives.mistakes} / ${this.objectives.maxMistakes} mistakes.`;
+      } else if (objective && objective.braced === false && nextBraced) {
+        this.hint = `Keep the brace released for the calm-window turn. ${this.objectives.mistakes} / ${this.objectives.maxMistakes} mistakes.`;
       } else {
         this.hint = `Follow the current objective. ${this.objectives.mistakes} / ${this.objectives.maxMistakes} mistakes.`;
       }
@@ -663,8 +672,6 @@ class Game {
     document.getElementById("mistakes").textContent =
       `${state.mistakes} / ${state.maxMistakes}`;
     document.getElementById("objective-panel").hidden = !state.active;
-    document.getElementById("mistake-readout").hidden =
-      Boolean(this.levels[this.currentLevel].freeWinding);
     const failureDetails = state.failureReason || `${state.mistakes} mistakes used.`;
     document.getElementById("objective-text").textContent = state.status === "active"
       ? `Objective ${state.step + 1} / ${state.stepCount}: ${state.objective}`
@@ -791,6 +798,12 @@ class Game {
       const currentWraps = [...this.mechanic.wraps];
       const nextWraps = this.mechanic.previewWind(index);
       const objective = this.objectives.objectives[this.objectives.stepIndex];
+      const mistimedAttempt = objective && objective.action === "wind" &&
+        objective.sheave === index &&
+        ((objective.windPhase !== undefined &&
+          objective.windPhase !== this.mechanic.windPhase) ||
+          (objective.safeWind === true && !this.mechanic.braced &&
+            this.mechanic.windPhase !== "calm"));
       if (!this.objectives.tryWind(
         index,
         currentWraps,
@@ -799,8 +812,29 @@ class Game {
         this.mechanic.braced,
         this.mechanic.windPhase,
       )) {
-        if (this.objectives.status === "lost") {
+        let spoolLost = false;
+        if (mistimedAttempt && this.levels[this.currentLevel].chargeMistimedSpool) {
+          spoolLost = this.mechanic.consumeSpool();
+          if (spoolLost && this.mechanic.spoolsRemaining === 0) {
+            this.objectives.fail("The last spool was lost on a mistimed turn.");
+          }
+        }
+
+        if (this.objectives.status === "lost" &&
+          this.objectives.failureReason !== "The last spool was lost on a mistimed turn.") {
           this.hint = "Too many incorrect winding actions. Retry this level to try again.";
+        } else if (this.objectives.failureReason === "The last spool was lost on a mistimed turn.") {
+          this.hint = "The last spool was lost on a mistimed turn. Retry this level.";
+        } else if (spoolLost) {
+          if (objective.windPhase === "calm" && this.mechanic.sway !== 0) {
+            const neighbor = (index + (this.mechanic.sway > 0 ? 1 : 2)) % this.mechanic.wraps.length;
+            this.hint = `The gust would divert thread to Sheave ${String.fromCharCode(65 + neighbor)}. One spool spent; wraps stayed unchanged. Wait for calm. ${this.mechanic.spoolsRemaining} / ${this.mechanic.spoolBudget} remain.`;
+          } else if (objective.windPhase === "calm") {
+            const direction = this.mechanic.windDirection > 0 ? "right" : "left";
+            this.hint = `Gust warning from the ${direction}; the final turn needs calm. One spool spent; wraps stayed unchanged. ${this.mechanic.spoolsRemaining} / ${this.mechanic.spoolBudget} remain.`;
+          } else {
+            this.hint = `Mistimed turn: one spool spent. ${this.mechanic.spoolsRemaining} / ${this.mechanic.spoolBudget} remain; wraps stayed unchanged.`;
+          }
         } else if (objective && objective.action === "wind" &&
           objective.sheave === index && !this.mechanic.braced && this.mechanic.sway !== 0) {
           const neighbor = (index + (this.mechanic.sway > 0 ? 1 : 2)) % this.mechanic.wraps.length;
@@ -809,8 +843,15 @@ class Game {
             : "Brace with B or wait for calm";
           this.hint = `The gust would divert thread to Sheave ${String.fromCharCode(65 + neighbor)}. ${response}; wraps stayed unchanged.`;
         } else if (objective && objective.action === "wind" &&
+          objective.sheave === index && objective.windPhase === "calm" &&
+          this.mechanic.windPhase !== "calm") {
+          this.hint = `The final turn needs a calm window. The mistimed attempt spent a spool; wait for calm.`;
+        } else if (objective && objective.action === "wind" &&
           objective.sheave === index && objective.braced && !this.mechanic.braced) {
           this.hint = "Brace the thread before this winding step. No wraps changed.";
+        } else if (objective && objective.action === "wind" &&
+          objective.sheave === index && objective.braced === false && this.mechanic.braced) {
+          this.hint = "Release the brace before the calm-window turn. No wraps changed.";
         } else if (objective && objective.action === "wind" &&
           objective.sheave === index && objective.safeWind &&
           this.mechanic.windPhase === "warning" && !this.mechanic.braced) {

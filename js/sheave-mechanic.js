@@ -144,6 +144,16 @@ class SheaveMechanic {
     return true;
   }
 
+  consumeSpool() {
+    if (this.spoolsRemaining === null || this.spoolsRemaining <= 0) {
+      return false;
+    }
+
+    this.spoolsRemaining -= 1;
+    this.notify();
+    return true;
+  }
+
   previewWind(index) {
     if (!Number.isInteger(index) || index < 0 || index >= this.wraps.length) {
       throw new RangeError("Sheave index is outside the configured sheaves.");
