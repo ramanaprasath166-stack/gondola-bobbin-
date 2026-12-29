@@ -163,7 +163,7 @@ const LEVELS = [
     windStrength: 2,
     windSchedule: {
       initialCalm: 2,
-      calmDuration: 1.5,
+      calmDuration: 2,
       warningDuration: 1.5,
       gustDuration: 2.5,
       firstDirection: -1,
@@ -253,9 +253,11 @@ class Game {
     this.scene.width = WORLD_WIDTH;
     this.scene.height = WORLD_HEIGHT;
     this.sceneContext = this.scene.getContext("2d");
+    this.backgrounds = new Array(levels.length).fill(null);
     if (!this.context || !this.sceneContext) {
       throw new Error("A 2D canvas context could not be created.");
     }
+    this.context.imageSmoothingEnabled = false;
 
     this.levels = levels;
     this.currentLevel = 0;
@@ -300,6 +302,8 @@ class Game {
     this.onKeyDown = this.onKeyDown.bind(this);
     this.onKeyUp = this.onKeyUp.bind(this);
     this.onPointerDown = this.onPointerDown.bind(this);
+    this.onTouchControlDown = this.onTouchControlDown.bind(this);
+    this.onTouchControlUp = this.onTouchControlUp.bind(this);
     this.onWindButton = this.onWindButton.bind(this);
     this.onGearButton = this.onGearButton.bind(this);
     this.onBraceButton = this.onBraceButton.bind(this);
@@ -308,8 +312,19 @@ class Game {
 
     document.addEventListener("keydown", this.onKeyDown);
     document.addEventListener("keyup", this.onKeyUp);
-    window.addEventListener("blur", () => this.keys.clear());
+    window.addEventListener("blur", () => {
+      this.keys.clear();
+      document.querySelectorAll("[data-control]").forEach((button) => {
+        button.setAttribute("aria-pressed", "false");
+      });
+    });
     this.canvas.addEventListener("pointerdown", this.onPointerDown);
+    document.querySelectorAll("[data-control]").forEach((button) => {
+      button.addEventListener("pointerdown", this.onTouchControlDown);
+      button.addEventListener("pointerup", this.onTouchControlUp);
+      button.addEventListener("pointercancel", this.onTouchControlUp);
+      button.addEventListener("lostpointercapture", this.onTouchControlUp);
+    });
     document.querySelectorAll("[data-wind]").forEach((button) => {
       button.addEventListener("click", this.onWindButton);
     });
@@ -603,6 +618,9 @@ class Game {
   stop() {
     this.running = false;
     this.keys.clear();
+    document.querySelectorAll("[data-control]").forEach((button) => {
+      button.setAttribute("aria-pressed", "false");
+    });
     this.jumpQueued = false;
     this.mouseTarget = null;
     if (this.frameId !== null) {
@@ -683,6 +701,30 @@ class Game {
 
   onKeyUp(event) {
     this.keys.delete(event.key.toLowerCase());
+  }
+
+  onTouchControlDown(event) {
+    if (event.button !== 0 || !this.running) {
+      return;
+    }
+
+    event.preventDefault();
+    const control = event.currentTarget.dataset.control;
+    event.currentTarget.setAttribute("aria-pressed", "true");
+    if (control === "jump") {
+      this.jumpQueued = true;
+    } else {
+      this.keys.add(`touch-${control}`);
+    }
+    if (typeof event.currentTarget.setPointerCapture === "function") {
+      event.currentTarget.setPointerCapture(event.pointerId);
+    }
+  }
+
+  onTouchControlUp(event) {
+    const control = event.currentTarget.dataset.control;
+    this.keys.delete(`touch-${control}`);
+    event.currentTarget.setAttribute("aria-pressed", "false");
   }
 
   onPointerDown(event) {
@@ -837,7 +879,8 @@ class Game {
     this.previousTime = time;
     this.accumulator = Math.min(this.accumulator + deltaTime, MAX_FRAME_DELTA);
     let steps = 0;
-    while (this.accumulator >= FIXED_STEP && steps < MAX_PHYSICS_STEPS) {
+    while (this.running && this.accumulator >= FIXED_STEP &&
+      steps < MAX_PHYSICS_STEPS) {
       this.elapsed += FIXED_STEP;
       if (!this.objectives.active || this.objectives.status === "active") {
         this.levelElapsed += FIXED_STEP;
@@ -848,8 +891,16 @@ class Game {
         this.mechanic.sway * this.mechanic.windStrength,
       );
       this.update(FIXED_STEP);
+      if (!this.running) {
+        break;
+      }
       this.accumulator -= FIXED_STEP;
       steps += 1;
+    }
+    if (!this.running) {
+      this.accumulator = 0;
+      this.render();
+      return;
     }
     if (steps === MAX_PHYSICS_STEPS && this.accumulator >= FIXED_STEP) {
       this.accumulator %= FIXED_STEP;
@@ -861,8 +912,10 @@ class Game {
   update(deltaTime) {
     const previousBounds = this.getPlayerBounds();
     const previousBottom = previousBounds.y + previousBounds.height;
-    const moveLeft = this.keys.has("arrowleft") || this.keys.has("a");
-    const moveRight = this.keys.has("arrowright") || this.keys.has("d");
+    const moveLeft = this.keys.has("arrowleft") || this.keys.has("a") ||
+      this.keys.has("touch-left");
+    const moveRight = this.keys.has("arrowright") || this.keys.has("d") ||
+      this.keys.has("touch-right");
     const direction = Number(moveRight) - Number(moveLeft);
     const target = this.mouseTarget;
     let moveDirection = direction;
@@ -1710,7 +1763,7 @@ class Game {
     }
   }
 
-  drawScene(context, level) {
+  drawBackground(context, level) {
     context.fillStyle = level.sky;
     context.fillRect(0, 0, WORLD_WIDTH, WORLD_HEIGHT);
     context.fillStyle = "#fff0c1";
@@ -1721,7 +1774,6 @@ class Game {
     this.drawMountain(context, 35, 91, 48, level.far);
     this.drawMountain(context, 105, 91, 59, level.near);
     this.drawMountain(context, 176, 91, 42, level.far);
-    this.drawWindHazard(context);
 
     context.fillStyle = level.cable;
     context.fillRect(0, 20, WORLD_WIDTH, 1);
@@ -1729,9 +1781,6 @@ class Game {
     context.fillRect(24, 15, 9, 2);
     context.fillRect(157, 14, 3, 17);
     context.fillRect(154, 14, 9, 2);
-    const windSway = this.mechanic.sway * this.mechanic.windStrength;
-    const hangingY = 27 + Math.round(Math.sin(this.elapsed * 1.5) * 2) + windSway;
-    this.drawGondola(context, 111, hangingY);
 
     for (const platform of PLATFORMS) {
       context.fillStyle = level.ground;
@@ -1743,7 +1792,27 @@ class Game {
         context.fillRect(x, platform.y + 9 + ((x * 3) % 9), 3, 2);
       }
     }
+  }
 
+  drawScene(context, level) {
+    let background = this.backgrounds[this.currentLevel];
+    if (!background) {
+      background = document.createElement("canvas");
+      background.width = WORLD_WIDTH;
+      background.height = WORLD_HEIGHT;
+      const backgroundContext = background.getContext("2d");
+      if (!backgroundContext) {
+        throw new Error("A background canvas context could not be created.");
+      }
+      this.drawBackground(backgroundContext, level);
+      this.backgrounds[this.currentLevel] = background;
+    }
+    context.clearRect(0, 0, WORLD_WIDTH, WORLD_HEIGHT);
+    context.drawImage(background, 0, 0);
+    this.drawWindHazard(context);
+    const windSway = this.mechanic.sway * this.mechanic.windStrength;
+    const hangingY = 27 + Math.round(Math.sin(this.elapsed * 1.5) * 2) + windSway;
+    this.drawGondola(context, 111, hangingY);
     const threadSway = this.mechanic.braced ? 0 : windSway;
     context.strokeStyle = this.mechanic.coupled ? "#f1c97e" : "#ead6a4";
     context.lineWidth = 1;
@@ -1801,8 +1870,6 @@ class Game {
   render() {
     const level = this.levels[this.currentLevel];
     this.drawScene(this.sceneContext, level);
-    this.context.imageSmoothingEnabled = false;
-    this.context.clearRect(0, 0, this.canvas.width, this.canvas.height);
     this.context.drawImage(this.scene, 0, 0, this.canvas.width, this.canvas.height);
 
     document.getElementById("level-name").textContent = level.name;

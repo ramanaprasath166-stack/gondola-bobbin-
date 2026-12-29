@@ -10,7 +10,6 @@
 }
 
 body {
-  min-width: 320px;
   min-height: 100vh;
   margin: 0;
   display: grid;
@@ -747,6 +746,45 @@ canvas {
 canvas:focus-visible {
   outline: 3px solid #f1c97e;
   outline-offset: -3px;
+}
+
+.touch-controls {
+  display: none;
+}
+
+.touch-control {
+  min-height: 48px;
+  border: 1px solid #53686a;
+  border-radius: 6px;
+  background: #263a3e;
+  color: #e2e8de;
+  font: inherit;
+  font-size: 0.9rem;
+  font-weight: 700;
+  touch-action: none;
+  user-select: none;
+}
+
+.touch-control[aria-pressed="true"] {
+  border-color: #b7d893;
+  background: #31483e;
+  color: #f1c97e;
+}
+
+.touch-control:focus-visible {
+  outline: 2px solid #f1c97e;
+  outline-offset: 2px;
+}
+
+@media (max-width: 720px), (pointer: coarse) {
+  .touch-controls {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 8px;
+    padding: 8px 12px;
+    border-top: 1px solid #33494b;
+    background: #203136;
+  }
 }
 
 .game-footer {

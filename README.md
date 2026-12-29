@@ -83,7 +83,8 @@ airborne push and visible sway. For the final boarding, keep the seam at
 A · 3, B · 2, C · 3, leave the gears uncoupled and the brace released, and
 board from the gondola during calm; a mistimed boarding counts as an error but
 does not spend a spool. A clean run earns 300 bonus points, preserving a spool
-earns 200, and clearing the final route earns a 500-point victory bonus.
+earns 200, and clearing the final route earns a 500-point victory bonus. The
+final calm window lasts two seconds to allow the finishing wind and boarding.
 
 Player interactions require grounded sprite overlap with the sheave or gondola
 hitbox. The loom labels each sheave as ready, in reach, or aligned, and shows
@@ -91,7 +92,10 @@ when the gondola is locked or ready to board.
 
 Movement and wind forces use a fixed 120 Hz physics step. Platform landings
 resolve at the player's swept crossing point, preventing missed collisions
-during falls; falling out of the valley resets the player safely.
+during falls; falling out of the valley resets the player safely. Small screens
+and touch devices get press-and-hold left/right controls and a jump button. The
+pixel-art canvas keeps nearest-neighbor scaling, and its static landscape is
+cached per station.
 
 The live HUD shows the current station, cumulative score, per-level elapsed
 time, completed objective count, seam alignment, and any spool or wind warning.
