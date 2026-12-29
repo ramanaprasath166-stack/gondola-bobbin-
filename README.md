@@ -4,8 +4,8 @@ A browser game with an 800 × 500 canvas, a pixel-art gondola valley, and a
 reusable animation loop configured for five levels.
 
 The title screen includes Play, station selection, a control guide, and settings.
-Unlocked stations, best score, and the guide/HUD preferences are saved in the
-browser's local storage on this device.
+Unlocked stations, best score, guide/HUD preferences, and separate music and
+sound-effect volumes are saved in the browser's local storage on this device.
 
 ## Project structure
 
@@ -18,7 +18,14 @@ browser's local storage on this device.
   wins, and route unlocking.
 - `js/sheave-mechanic.js` contains reusable winding, gear-coupling, seam-match,
   and crosswind logic.
+- `js/audio-manager.js` generates the instrumental themes and gameplay sound
+  effects with Web Audio, routed through independent music and effects controls.
+- `js/pixel-particles.js` provides ambient pixel motes and action bursts.
 - `assets/` is reserved for images, audio, and other game resources.
+
+Audio begins after the first Play interaction to respect browser autoplay
+policies. Music and sound effects can be adjusted independently in Settings;
+the generated audio and pixel particles do not require external assets.
 
 Open `index.html` in a browser to play. Match each route's target seam by
 winding sheaves A, B, and C with keys 1–3, the on-screen buttons, or E while

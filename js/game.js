@@ -268,12 +268,26 @@ class Game {
     this.lastHudSecond = -1;
     this.keys = new Set();
     this.storageKey = "gondola-bobbin-progress-v1";
-    this.settings = { showGuides: true, showHudWarnings: true };
+    this.settings = {
+      showGuides: true,
+      showHudWarnings: true,
+      musicVolume: 55,
+      effectsVolume: 75,
+    };
     const savedProgress = this.loadProgress();
     this.unlockedLevels = savedProgress.unlockedLevels;
     this.bestScore = savedProgress.bestScore;
     this.settings = savedProgress.settings;
     this.hasStarted = false;
+    this.audio = new window.GameAudioManager((message, error) => {
+      const warning = document.getElementById("audio-warning");
+      warning.textContent = message;
+      warning.hidden = false;
+      console.error(message, error);
+    });
+    this.audio.setMusicVolume(this.settings.musicVolume / 100);
+    this.audio.setEffectsVolume(this.settings.effectsVolume / 100);
+    this.particles = new window.PixelParticleSystem(WORLD_WIDTH, WORLD_HEIGHT);
     this.mechanic = null;
     this.objectives = null;
     this.mouseTarget = null;
@@ -333,6 +347,24 @@ class Game {
       this.saveProgress();
       document.getElementById("hud-warning").hidden = !this.settings.showHudWarnings;
     });
+    document.getElementById("setting-music-volume").addEventListener("input", (event) => {
+      this.settings.musicVolume = Number(event.currentTarget.value);
+      document.getElementById("music-volume-value").textContent =
+        `${this.settings.musicVolume}%`;
+      this.audio.setMusicVolume(this.settings.musicVolume / 100);
+    });
+    document.getElementById("setting-music-volume").addEventListener("change", () => {
+      this.saveProgress();
+    });
+    document.getElementById("setting-effects-volume").addEventListener("input", (event) => {
+      this.settings.effectsVolume = Number(event.currentTarget.value);
+      document.getElementById("effects-volume-value").textContent =
+        `${this.settings.effectsVolume}%`;
+      this.audio.setEffectsVolume(this.settings.effectsVolume / 100);
+    });
+    document.getElementById("setting-effects-volume").addEventListener("change", () => {
+      this.saveProgress();
+    });
     this.guide = new window.LevelGuide(
       levels,
       (state) => this.updateGuideUI(state),
@@ -356,7 +388,12 @@ class Game {
     const defaults = {
       unlockedLevels: 1,
       bestScore: 0,
-      settings: { showGuides: true, showHudWarnings: true },
+      settings: {
+        showGuides: true,
+        showHudWarnings: true,
+        musicVolume: 55,
+        effectsVolume: 75,
+      },
     };
 
     try {
@@ -368,7 +405,7 @@ class Game {
       const saved = JSON.parse(stored);
       if (
         !saved ||
-        saved.version !== 1 ||
+        (saved.version !== 1 && saved.version !== 2) ||
         !Number.isInteger(saved.unlockedLevels) ||
         saved.unlockedLevels < 1 ||
         saved.unlockedLevels > this.levels.length ||
@@ -376,7 +413,12 @@ class Game {
         saved.bestScore < 0 ||
         !saved.settings ||
         typeof saved.settings.showGuides !== "boolean" ||
-        typeof saved.settings.showHudWarnings !== "boolean"
+        typeof saved.settings.showHudWarnings !== "boolean" ||
+        (saved.version === 2 &&
+          (!Number.isInteger(saved.settings.musicVolume) ||
+            saved.settings.musicVolume < 0 || saved.settings.musicVolume > 100 ||
+            !Number.isInteger(saved.settings.effectsVolume) ||
+            saved.settings.effectsVolume < 0 || saved.settings.effectsVolume > 100))
       ) {
         throw new TypeError("Saved game progress has an invalid format.");
       }
@@ -387,6 +429,12 @@ class Game {
         settings: {
           showGuides: saved.settings.showGuides,
           showHudWarnings: saved.settings.showHudWarnings,
+          musicVolume: saved.version === 1
+            ? defaults.settings.musicVolume
+            : saved.settings.musicVolume,
+          effectsVolume: saved.version === 1
+            ? defaults.settings.effectsVolume
+            : saved.settings.effectsVolume,
         },
       };
     } catch (error) {
@@ -400,7 +448,7 @@ class Game {
 
   saveProgress() {
     const saved = {
-      version: 1,
+      version: 2,
       unlockedLevels: this.unlockedLevels,
       bestScore: this.bestScore,
       settings: this.settings,
@@ -462,6 +510,14 @@ class Game {
     document.getElementById("setting-guides").checked = this.settings.showGuides;
     document.getElementById("setting-hud-warnings").checked =
       this.settings.showHudWarnings;
+    document.getElementById("setting-music-volume").value =
+      String(this.settings.musicVolume);
+    document.getElementById("music-volume-value").textContent =
+      `${this.settings.musicVolume}%`;
+    document.getElementById("setting-effects-volume").value =
+      String(this.settings.effectsVolume);
+    document.getElementById("effects-volume-value").textContent =
+      `${this.settings.effectsVolume}%`;
     document.getElementById("hud-warning").hidden = !this.settings.showHudWarnings;
   }
 
@@ -481,10 +537,13 @@ class Game {
       document.getElementById(id).hidden = id !== screenId;
     });
     if (screenId === "game-screen") {
+      this.audio.unlock();
+      this.audio.startMusic(this.currentLevel);
       this.start();
       this.canvas.focus();
     } else {
       this.stop();
+      this.audio.startMusic(-1);
       const screen = document.getElementById(screenId);
       const focusTarget = screen.querySelector("button:not(:disabled), input");
       if (focusTarget) {
@@ -541,9 +600,13 @@ class Game {
 
     this.currentLevel = index;
     this.resetLevel();
+    this.particles.setTheme(index);
     this.guide.setLevel(index);
     this.objectives.setLevel(index, resetScore);
     this.mechanic.setLevel(index);
+    if (this.audio.context) {
+      this.audio.startMusic(index);
+    }
     this.render();
   }
 
@@ -670,6 +733,7 @@ class Game {
 
     const nextCoupled = !this.mechanic.coupled;
     if (this.objectives.active && !this.objectives.tryCouple(nextCoupled)) {
+      this.audio.playEffect("error");
       this.hint = this.objectives.status === "lost"
         ? "Too many incorrect actions. Retry this level."
         : `Follow the current objective. ${this.objectives.mistakes} / ${this.objectives.maxMistakes} mistakes.`;
@@ -678,6 +742,8 @@ class Game {
     }
 
     this.mechanic.toggleCoupled();
+    this.audio.playEffect("gear");
+    this.particles.burst(BOBBINS[1].x, BOBBINS[1].y + 10, "#f1c97e", 5);
     this.hint = this.mechanic.coupled
       ? "Gear train coupled. Each wind transfers a wrap clockwise."
       : "Gear train uncoupled. Sheaves now wind independently.";
@@ -705,6 +771,7 @@ class Game {
       !this.levels[this.currentLevel].freeBrace &&
       !this.objectives.tryBrace(nextBraced)
     ) {
+      this.audio.playEffect("error");
       const objective = this.objectives.objectives[this.objectives.stepIndex];
       if (this.objectives.status === "lost") {
         this.hint = "Too many incorrect actions. Retry this level.";
@@ -723,6 +790,7 @@ class Game {
     }
 
     this.mechanic.toggleBrace();
+    this.audio.playEffect("brace");
     this.hint = this.mechanic.braced
       ? "Brace secured. It steadies thread and resists gusts while airborne."
       : "Brace released. Watch the wind forecast before winding or jumping.";
@@ -752,6 +820,10 @@ class Game {
         this.levelElapsed += FIXED_STEP;
       }
       this.mechanic.update(FIXED_STEP);
+      this.particles.update(
+        FIXED_STEP,
+        this.mechanic.sway * this.mechanic.windStrength,
+      );
       this.update(FIXED_STEP);
       this.accumulator -= FIXED_STEP;
       steps += 1;
@@ -1114,6 +1186,7 @@ class Game {
         this.mechanic.windPhase,
         this.mechanic.windDirection,
       )) {
+        this.audio.playEffect("error");
         let spoolLost = false;
         if (mistimedAttempt && this.levels[this.currentLevel].chargeMistimedSpool) {
           spoolLost = this.mechanic.consumeSpool();
@@ -1186,6 +1259,7 @@ class Game {
     }
 
     if (!this.mechanic.wind(index)) {
+      this.audio.playEffect("error");
       if (this.mechanic.spoolsRemaining === 0 && !this.mechanic.complete) {
         this.objectives.fail("No spools remain and the seam is incomplete.");
         this.hint = "No spools remain. Retry this level to route the thread again.";
@@ -1196,6 +1270,13 @@ class Game {
       return false;
     }
 
+    this.audio.playEffect("wind");
+    this.particles.burst(
+      BOBBINS[index].x,
+      BOBBINS[index].y,
+      this.levels[this.currentLevel].spool,
+      8,
+    );
     if (this.mechanic.spoolsRemaining === 0 && !this.mechanic.complete) {
       this.objectives.fail("All spools were used before the seam matched.");
       this.hint = "All spools are used, but the seam is still mismatched. Retry this level.";
@@ -1214,6 +1295,10 @@ class Game {
   }
 
   onSeamComplete() {
+    this.audio.playEffect("seam");
+    BOBBINS.forEach((bobbin) => {
+      this.particles.burst(bobbin.x, bobbin.y, "#f1c97e", 12);
+    });
     this.hint = "Seam matched! Head to the gondola and press E to ride on.";
     this.render();
   }
@@ -1411,6 +1496,7 @@ class Game {
         this.mechanic.braced,
         this.mechanic.spoolsRemaining,
       )) {
+        this.audio.playEffect("error");
         const objective = this.objectives.objectives[this.objectives.stepIndex];
         this.hint = this.objectives.status === "lost"
           ? "Route failed. Use Retry to try again."
@@ -1423,6 +1509,10 @@ class Game {
       }
 
       this.guide.boarded();
+      this.audio.playEffect(
+        this.currentLevel === this.levels.length - 1 ? "victory" : "board",
+      );
+      this.particles.burst(176, 76, "#f1c97e", 18);
       const previousUnlockedLevels = this.unlockedLevels;
       this.unlockedLevels = Math.min(
         this.levels.length,
@@ -1454,12 +1544,16 @@ class Game {
     }
 
     if (this.currentLevel === this.levels.length - 1) {
+      this.audio.playEffect("victory");
+      this.particles.burst(176, 76, "#f1c97e", 18);
       this.hint = "All five routes cleared! What a lovely ride.";
       this.render();
       return true;
     }
 
     const nextLevel = this.currentLevel + 1;
+    this.audio.playEffect("board");
+    this.particles.burst(176, 76, "#f1c97e", 12);
     const previousUnlockedLevels = this.unlockedLevels;
     this.unlockedLevels = Math.min(
       this.levels.length,
@@ -1635,6 +1729,7 @@ class Game {
         this.drawGear(context, bobbin.x, bobbin.y + 11, this.mechanic.coupled);
       }
     });
+    this.particles.draw(context);
 
     if (this.mouseTarget) {
       const markerX = Math.round(this.mouseTarget.x);

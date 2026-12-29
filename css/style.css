@@ -221,11 +221,35 @@ h1 {
   cursor: pointer;
 }
 
-.setting-row input {
+.setting-row input[type="checkbox"] {
   width: 18px;
   height: 18px;
   margin: 2px 0 0;
   accent-color: #b7d893;
+}
+
+.volume-row {
+  align-items: center;
+  justify-content: space-between;
+}
+
+.setting-row .volume-control {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.volume-control input[type="range"] {
+  width: min(190px, 30vw);
+  accent-color: #b7d893;
+}
+
+.volume-control output {
+  min-width: 42px;
+  color: #f1c97e;
+  font-size: 0.78rem;
+  font-variant-numeric: tabular-nums;
+  text-align: right;
 }
 
 .setting-row span {
@@ -743,6 +767,15 @@ kbd {
   .hud-warning {
     flex-basis: 100%;
     min-height: 40px;
+  }
+
+  .volume-row {
+    align-items: stretch;
+    flex-direction: column;
+  }
+
+  .volume-control input[type="range"] {
+    width: 100%;
   }
 
   .objective-panel {
