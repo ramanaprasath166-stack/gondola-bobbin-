@@ -25,7 +25,7 @@ class LevelObjectiveTracker {
     this.notify();
   }
 
-  tryWind(sheave, currentWraps, nextWraps, coupled) {
+  tryWind(sheave, currentWraps, nextWraps, coupled, braced) {
     if (!this.active) {
       return true;
     }
@@ -41,8 +41,11 @@ class LevelObjectiveTracker {
     const couplingMatches = objective && (
       objective.coupled === undefined || objective.coupled === coupled
     );
+    const braceMatches = objective && (
+      objective.braced === undefined || objective.braced === braced
+    );
     if (!objective || objective.action !== "wind" || objective.sheave !== sheave ||
-      !wrapsMatch || !couplingMatches) {
+      !wrapsMatch || !couplingMatches || !braceMatches) {
       this.recordMistake();
       return false;
     }
@@ -60,6 +63,23 @@ class LevelObjectiveTracker {
 
     const objective = this.objectives[this.stepIndex];
     if (!objective || objective.action !== "couple" || objective.coupled !== coupled) {
+      this.recordMistake();
+      return false;
+    }
+
+    return this.completeObjective(objective);
+  }
+
+  tryBrace(braced) {
+    if (!this.active) {
+      return true;
+    }
+    if (this.status !== "active") {
+      return false;
+    }
+
+    const objective = this.objectives[this.stepIndex];
+    if (!objective || objective.action !== "brace" || objective.braced !== braced) {
       this.recordMistake();
       return false;
     }

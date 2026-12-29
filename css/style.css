@@ -248,8 +248,13 @@ h1 {
 }
 
 .wind-state[data-sway="-1"],
-.wind-state[data-sway="1"] {
+.wind-state[data-sway="1"],
+.wind-state[data-phase="warning"] {
   color: #f1c97e;
+}
+
+.wind-state[data-phase="gust"] {
+  color: #f0a47b;
 }
 
 .match-readout strong {
@@ -316,6 +321,7 @@ h1 {
 }
 
 .sheave-button[data-guide="active"],
+#brace-toggle[data-guide="active"],
 #gondola-state[data-guide="active"] {
   outline: 2px solid #f1c97e;
   outline-offset: 2px;

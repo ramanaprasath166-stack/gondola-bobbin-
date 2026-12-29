@@ -29,10 +29,13 @@ instructions and crosswind disabled for practice. Correct winding earns
 Completing the seam and boarding wins Level 1, awards a clean-run bonus, and
 unlocks Level 2 through the result panel.
 
-Level 2 is the Cloudbreak Gear Station. Couple with G, wind A once and C once
-to transfer wraps clockwise, uncouple, then wind C once more to finish the
-seam. Its guided steps teach each transfer before the gondola objective.
-Four incorrect objective actions fail the route; Retry restarts Level 2.
+Level 2 is the Cloudbreak Gear Station. Couple with G, brace with B, wind A
+once and C once to transfer wraps clockwise, uncouple, then wind C once more
+to finish the seam. A forecastable crosswind alternates direction: the display
+counts down, gives a warning, then gusts for 2.5 seconds. The brace prevents
+thread drift during a gust. The player can wait safely; gusts never cause
+automatic damage or a time-out. Four incorrect puzzle actions fail the route.
+Rejected actions leave the wraps unchanged, and Retry restarts Level 2.
 
 Player interactions require grounded sprite overlap with the sheave or gondola
 hitbox. The loom labels each sheave as ready, in reach, or aligned, and shows

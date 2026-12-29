@@ -40,23 +40,32 @@ const LEVELS = [
     cable: "#35445f",
     spool: "#f1b65e",
     seam: [2, 1, 2],
-    calm: true,
+    calm: false,
+    windSchedule: {
+      initialCalm: 2,
+      calmDuration: 1.5,
+      warningDuration: 1.5,
+      gustDuration: 2.5,
+      firstDirection: 1,
+    },
     guide: [
       { action: "couple", coupled: true, text: "Welcome to Cloudbreak Gear Station. Press G or the gear button to couple the reels." },
-      { action: "wind", sheave: 0, wraps: 1, text: "Wind Sheave A once. Its connected neighbor, B, will gain a wrap too." },
+      { action: "brace", braced: true, text: "Crosswinds can divert a wrap. Press B or the brace button before winding; the forecast gives you time, and the brace blocks thread drift." },
+      { action: "wind", sheave: 0, wraps: 1, text: "Wind Sheave A once. Its connected neighbor, B, will gain a wrap too. Keep the brace set through any gust." },
       { action: "wind", sheave: 2, wraps: 1, text: "Momentum travels around the train: wind Sheave C once to add a wrap to C and A." },
       { action: "couple", coupled: false, text: "A and C now match. Press G to uncouple before the finishing turn." },
       { action: "wind", sheave: 2, wraps: 2, text: "With the gears free, wind Sheave C once more to finish the seam without transferring momentum." },
-      { action: "board", text: "All seam marks match. Reach the gondola and press E to clear Cloudbreak Gear Station." },
+      { action: "board", text: "All seam marks match. The brace stays set through the gusts. Reach the gondola and press E to clear Cloudbreak Gear Station." },
     ],
     maxMistakes: 4,
     cleanReward: 200,
     objectives: [
       { action: "couple", coupled: true, label: "Couple the gear train", reward: 100 },
-      { action: "wind", sheave: 0, coupled: true, expectedWraps: [1, 1, 0], label: "Wind A and transfer one wrap to B", reward: 150 },
-      { action: "wind", sheave: 2, coupled: true, expectedWraps: [2, 1, 1], label: "Wind C and transfer one wrap to A", reward: 150 },
+      { action: "brace", braced: true, label: "Brace against the crosswind", reward: 100 },
+      { action: "wind", sheave: 0, coupled: true, braced: true, expectedWraps: [1, 1, 0], label: "Wind A and transfer one wrap to B", reward: 150 },
+      { action: "wind", sheave: 2, coupled: true, braced: true, expectedWraps: [2, 1, 1], label: "Wind C and transfer one wrap to A", reward: 150 },
       { action: "couple", coupled: false, label: "Uncouple the gear train", reward: 100 },
-      { action: "wind", sheave: 2, coupled: false, expectedWraps: [2, 1, 2], label: "Finish C without transferring a wrap", reward: 150 },
+      { action: "wind", sheave: 2, coupled: false, braced: true, expectedWraps: [2, 1, 2], label: "Finish C without transferring a wrap", reward: 150 },
       { action: "board", label: "Board the gondola", reward: 250 },
     ],
   },
@@ -233,14 +242,7 @@ class Game {
       }
     }
     if (!event.repeat && key === "b") {
-      if (this.levels[this.currentLevel].calm) {
-        this.hint = "No crosswind at the practice station; you don't need a brace.";
-      } else {
-        this.mechanic.toggleBrace();
-        this.hint = this.mechanic.braced
-          ? "Crosswind brace set. Wind is steady."
-          : "Brace released. Gusts can sway thread into a neighboring sheave.";
-      }
+      this.toggleBrace();
     }
   }
 
@@ -321,7 +323,7 @@ class Game {
     if (this.objectives.active && !this.objectives.tryCouple(nextCoupled)) {
       this.hint = this.objectives.status === "lost"
         ? "Too many incorrect actions. Retry this level."
-        : `Follow the gear objective. ${this.objectives.mistakes} / ${this.objectives.maxMistakes} mistakes.`;
+        : `Follow the current objective. ${this.objectives.mistakes} / ${this.objectives.maxMistakes} mistakes.`;
       this.render();
       return false;
     }
@@ -334,16 +336,45 @@ class Game {
     return true;
   }
 
-  onBraceButton() {
-    this.mouseTarget = null;
+  toggleBrace() {
     if (this.levels[this.currentLevel].calm) {
-      return;
+      this.hint = "No crosswind at the practice station; you don't need a brace.";
+      this.render();
+      return false;
     }
+    if (this.objectives.active && this.objectives.status !== "active") {
+      this.hint = this.objectives.status === "lost"
+        ? "Route failed. Use Retry to restart this station."
+        : "Lesson complete. Continue to the next station.";
+      this.render();
+      return false;
+    }
+
+    const nextBraced = !this.mechanic.braced;
+    if (this.objectives.active && !this.objectives.tryBrace(nextBraced)) {
+      const objective = this.objectives.objectives[this.objectives.stepIndex];
+      if (this.objectives.status === "lost") {
+        this.hint = "Too many incorrect actions. Retry this level.";
+      } else if (objective && objective.braced === true && !nextBraced) {
+        this.hint = `Keep the brace set until the route is clear. ${this.objectives.mistakes} / ${this.objectives.maxMistakes} mistakes.`;
+      } else {
+        this.hint = `Follow the current objective. ${this.objectives.mistakes} / ${this.objectives.maxMistakes} mistakes.`;
+      }
+      this.render();
+      return false;
+    }
+
     this.mechanic.toggleBrace();
     this.hint = this.mechanic.braced
-      ? "Crosswind brace set. Wind is steady."
-      : "Brace released. Gusts can sway thread into a neighboring sheave.";
+      ? "Brace secured. Crosswind gusts cannot divert thread."
+      : "Brace released. Watch the wind forecast before winding.";
     this.render();
+    return true;
+  }
+
+  onBraceButton() {
+    this.mouseTarget = null;
+    this.toggleBrace();
   }
 
   onFrame(time) {
@@ -486,6 +517,12 @@ class Game {
     } else {
       delete gearToggle.dataset.guide;
     }
+    const braceToggle = document.getElementById("brace-toggle");
+    if (state.bracing) {
+      braceToggle.dataset.guide = "active";
+    } else {
+      delete braceToggle.dataset.guide;
+    }
     const gondolaState = document.getElementById("gondola-state");
     if (state.boarding) {
       gondolaState.dataset.guide = "active";
@@ -623,10 +660,37 @@ class Game {
     if (this.objectives.active) {
       const currentWraps = [...this.mechanic.wraps];
       const nextWraps = this.mechanic.previewWind(index);
-      if (!this.objectives.tryWind(index, currentWraps, nextWraps, this.mechanic.coupled)) {
-        this.hint = this.objectives.status === "lost"
-          ? "Too many incorrect winding actions. Retry this level to try again."
-          : `Not the guided winding. ${this.objectives.mistakes} / ${this.objectives.maxMistakes} mistakes.`;
+      const objective = this.objectives.objectives[this.objectives.stepIndex];
+      if (!this.objectives.tryWind(
+        index,
+        currentWraps,
+        nextWraps,
+        this.mechanic.coupled,
+        this.mechanic.braced,
+      )) {
+        if (this.objectives.status === "lost") {
+          this.hint = "Too many incorrect winding actions. Retry this level to try again.";
+        } else if (objective && objective.action === "wind" &&
+          objective.sheave === index && !this.mechanic.braced && this.mechanic.sway !== 0) {
+          const neighbor = (index + (this.mechanic.sway > 0 ? 1 : 2)) % this.mechanic.wraps.length;
+          const response = objective.braced
+            ? "Brace with B before winding"
+            : "Brace with B or wait for calm";
+          this.hint = `The gust would divert thread to Sheave ${String.fromCharCode(65 + neighbor)}. ${response}; wraps stayed unchanged.`;
+        } else if (objective && objective.action === "wind" &&
+          objective.sheave === index && objective.braced && !this.mechanic.braced) {
+          this.hint = "Brace the thread before this winding step. No wraps changed.";
+        } else if (objective && objective.action === "brace" &&
+          !this.mechanic.braced && this.mechanic.sway !== 0) {
+          const neighbor = (index + (this.mechanic.sway > 0 ? 1 : 2)) % this.mechanic.wraps.length;
+          this.hint = `The gust would divert thread to Sheave ${String.fromCharCode(65 + neighbor)}. Brace before winding; wraps stayed unchanged.`;
+        } else if (objective && objective.action === "brace") {
+          this.hint = "Brace against the crosswind before winding. No wraps changed.";
+        } else if (objective && objective.action === "couple") {
+          this.hint = "Set the gear train before winding. No wraps changed.";
+        } else {
+          this.hint = `Not the guided winding. ${this.objectives.mistakes} / ${this.objectives.maxMistakes} mistakes.`;
+        }
         this.render();
         return false;
       }
@@ -670,10 +734,22 @@ class Game {
     document.getElementById("thread-progress").textContent = `${state.matchedCount} / 3`;
     document.getElementById("matched-progress").textContent = `${state.matchedCount} / 3`;
     const windState = document.getElementById("wind-state");
-    windState.textContent = state.sway === 0
-      ? "Crosswind: calm"
-      : `Crosswind: ${state.sway > 0 ? "right" : "left"}${state.braced ? " · braced" : " · gusting"}`;
+    const windDirection = state.windDirection > 0 ? "right" : "left";
+    if (state.windPhase === "warning") {
+      windState.textContent = `Gust warning: from ${windDirection} · brace now`;
+    } else if (state.windPhase === "gust") {
+      windState.textContent =
+        `Crosswind gusting ${windDirection}${state.braced ? " · brace holding" : " · brace or wait"}`;
+    } else if (state.timeUntilGust !== null) {
+      windState.textContent =
+        `Crosswind calm · gust from ${windDirection} in ${state.timeUntilGust}s`;
+    } else {
+      windState.textContent = state.sway === 0
+        ? "Crosswind: calm"
+        : `Crosswind: ${windDirection} · gusting`;
+    }
     windState.dataset.sway = String(state.sway);
+    windState.dataset.phase = state.windPhase;
     document.getElementById("gear-toggle").setAttribute("aria-pressed", String(state.coupled));
     const gearToggle = document.getElementById("gear-toggle");
     const gearLocked = Boolean(this.levels[this.currentLevel].gearLock);
@@ -907,6 +983,31 @@ class Game {
     context.fillRect(x + 1, y + 5, 2, 3);
   }
 
+  drawWindHazard(context) {
+    if (this.mechanic.windPhase === "calm") {
+      return;
+    }
+
+    const direction = this.mechanic.windDirection;
+    const color = this.mechanic.windPhase === "warning" ? "#f1c97e" : "#f0a47b";
+    context.fillStyle = color;
+    for (let lane = 0; lane < 3; lane += 1) {
+      const y = 39 + lane * 5;
+      const x = direction > 0 ? 53 + lane * 9 : 147 - lane * 9;
+      const lineX = direction > 0 ? x : x - 12;
+      context.fillRect(lineX, y, 12, 1);
+      if (direction > 0) {
+        context.fillRect(x + 9, y - 2, 2, 2);
+        context.fillRect(x + 11, y - 1, 2, 2);
+        context.fillRect(x + 9, y + 1, 2, 2);
+      } else {
+        context.fillRect(x + 1, y - 2, 2, 2);
+        context.fillRect(x - 1, y - 1, 2, 2);
+        context.fillRect(x + 1, y + 1, 2, 2);
+      }
+    }
+  }
+
   drawScene(context, level) {
     context.fillStyle = level.sky;
     context.fillRect(0, 0, WORLD_WIDTH, WORLD_HEIGHT);
@@ -918,6 +1019,7 @@ class Game {
     this.drawMountain(context, 35, 91, 48, level.far);
     this.drawMountain(context, 105, 91, 59, level.near);
     this.drawMountain(context, 176, 91, 42, level.far);
+    this.drawWindHazard(context);
 
     context.fillStyle = level.cable;
     context.fillRect(0, 20, WORLD_WIDTH, 1);

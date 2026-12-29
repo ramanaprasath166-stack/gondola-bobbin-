@@ -31,7 +31,9 @@ class LevelGuide {
       mechanicState.wraps[step.sheave] === step.wraps;
     const couplingComplete = step.action === "couple" &&
       mechanicState.coupled === step.coupled;
-    if (!windComplete && !couplingComplete) {
+    const braceComplete = step.action === "brace" &&
+      mechanicState.braced === step.braced;
+    if (!windComplete && !couplingComplete && !braceComplete) {
       return;
     }
 
@@ -62,6 +64,7 @@ class LevelGuide {
           : "",
       sheave: step && step.action === "wind" ? step.sheave : null,
       coupling: step && step.action === "couple" ? step.coupled : null,
+      bracing: Boolean(step && step.action === "brace"),
       boarding: Boolean(step && step.action === "board"),
     };
   }

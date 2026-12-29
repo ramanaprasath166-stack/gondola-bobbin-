@@ -8,6 +8,9 @@ class SheaveMechanic {
     this.levelIndex = 0;
     this.elapsed = 0;
     this.sway = 0;
+    this.windPhase = "calm";
+    this.windDirection = 1;
+    this.timeUntilGust = null;
     this.setLevel(0);
   }
 
@@ -24,23 +27,92 @@ class SheaveMechanic {
     this.complete = false;
     this.elapsed = 0;
     this.sway = 0;
+    this.windPhase = "calm";
+    this.windDirection = this.levels[index].windSchedule
+      ? this.levels[index].windSchedule.firstDirection
+      : 1;
+    this.timeUntilGust = this.levels[index].windSchedule
+      ? Math.ceil(
+        this.levels[index].windSchedule.initialCalm +
+        this.levels[index].windSchedule.calmDuration +
+        this.levels[index].windSchedule.warningDuration,
+      )
+      : null;
     this.notify();
   }
 
   update(deltaTime) {
-    if (this.levels[this.levelIndex].calm) {
-      if (this.sway !== 0) {
+    const level = this.levels[this.levelIndex];
+    if (level.calm) {
+      if (this.sway !== 0 || this.windPhase !== "calm" || this.timeUntilGust !== null) {
         this.sway = 0;
+        this.windPhase = "calm";
+        this.timeUntilGust = null;
         this.notify();
       }
       return;
     }
 
     this.elapsed += deltaTime;
+    if (level.windSchedule) {
+      this.updateScheduledWind(level.windSchedule);
+      return;
+    }
+
     const breeze = Math.sin(this.elapsed * 1.3);
     const nextSway = Math.abs(breeze) < 0.72 ? 0 : Math.sign(breeze);
-    if (nextSway !== this.sway) {
+    const nextPhase = nextSway === 0 ? "calm" : "gust";
+    const nextDirection = Math.sign(breeze) || this.windDirection;
+    if (nextSway !== this.sway || nextPhase !== this.windPhase ||
+      nextDirection !== this.windDirection || this.timeUntilGust !== null) {
       this.sway = nextSway;
+      this.windPhase = nextPhase;
+      this.windDirection = nextDirection;
+      this.timeUntilGust = null;
+      this.notify();
+    }
+  }
+
+  updateScheduledWind(schedule) {
+    const previousState = `${this.sway}:${this.windPhase}:${this.windDirection}:${this.timeUntilGust}`;
+    const firstDirection = schedule.firstDirection;
+    if (this.elapsed < schedule.initialCalm) {
+      this.sway = 0;
+      this.windPhase = "calm";
+      this.windDirection = firstDirection;
+      this.timeUntilGust = Math.ceil(
+        schedule.initialCalm - this.elapsed +
+        schedule.calmDuration + schedule.warningDuration,
+      );
+    } else {
+      const cycleDuration = schedule.calmDuration +
+        schedule.warningDuration + schedule.gustDuration;
+      const elapsedAfterStart = this.elapsed - schedule.initialCalm;
+      const cycle = Math.floor(elapsedAfterStart / cycleDuration);
+      const cycleTime = elapsedAfterStart % cycleDuration;
+      this.windDirection = cycle % 2 === 0 ? firstDirection : -firstDirection;
+
+      if (cycleTime < schedule.calmDuration) {
+        this.sway = 0;
+        this.windPhase = "calm";
+        this.timeUntilGust = Math.ceil(
+          schedule.calmDuration - cycleTime + schedule.warningDuration,
+        );
+      } else if (cycleTime < schedule.calmDuration + schedule.warningDuration) {
+        this.sway = 0;
+        this.windPhase = "warning";
+        this.timeUntilGust = Math.ceil(
+          schedule.calmDuration + schedule.warningDuration - cycleTime,
+        );
+      } else {
+        this.sway = this.windDirection;
+        this.windPhase = "gust";
+        this.timeUntilGust = null;
+      }
+    }
+
+    const nextState = `${this.sway}:${this.windPhase}:${this.windDirection}:${this.timeUntilGust}`;
+    if (nextState !== previousState) {
       this.notify();
     }
   }
@@ -104,6 +176,9 @@ class SheaveMechanic {
       coupled: this.coupled,
       braced: this.braced,
       sway: this.sway,
+      windPhase: this.windPhase,
+      windDirection: this.windDirection,
+      timeUntilGust: this.timeUntilGust,
       matchedCount: this.matchedCount,
       complete: this.complete,
     };
