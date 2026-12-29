@@ -61,7 +61,11 @@ then uncouple, release the brace, and finish A independently in a calm window.
 The four correct winds use four of five spools, leaving one recovery attempt.
 Mistimed turns spend a spool without changing wraps; three errors or running
 out of spools before alignment fails the route. Strong wind also doubles its
-airborne push and visible sway.
+airborne push and visible sway. For the final boarding, keep the seam at
+A · 3, B · 2, C · 3, leave the gears uncoupled and the brace released, and
+board from the gondola during calm; a mistimed boarding counts as an error but
+does not spend a spool. A clean run earns 300 bonus points, preserving a spool
+earns 200, and clearing the final route earns a 500-point victory bonus.
 
 Player interactions require grounded sprite overlap with the sheave or gondola
 hitbox. The loom labels each sheave as ready, in reach, or aligned, and shows

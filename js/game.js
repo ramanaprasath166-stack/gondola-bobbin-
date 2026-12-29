@@ -170,6 +170,8 @@ const LEVELS = [
     },
     spoolBudget: 5,
     chargeMistimedSpool: true,
+    spoolConservationBonus: 200,
+    victoryReward: 500,
     guide: [
       { action: "wind", sheave: 0, wraps: 1, text: "Welcome to the Grand Tramway. Wait for the strong gust from the left, then wind A once without bracing: the force will route two extra wraps to C." },
       { action: "couple", coupled: true, text: "Now couple the gear train. These linked transfers will fill the remaining A, B, and C counts." },
@@ -179,7 +181,7 @@ const LEVELS = [
       { action: "couple", coupled: false, text: "Disconnect the train so the last A turn cannot spill into B." },
       { action: "brace", braced: false, text: "Release the brace and watch the forecast. The last A turn is allowed only in calm." },
       { action: "wind", sheave: 0, wraps: 3, text: "Wind A independently in the calm window to finish A · 3, B · 2, C · 3. One spool is reserved for a mistimed attempt." },
-      { action: "board", text: "All three bobbins are routed. Reach the gondola and board the final Grand Tramway." },
+      { action: "board", text: "The seam is aligned and the gear is uncoupled. Gusts push you while airborne: reach the gondola, then board during calm with the brace released to seal your final score." },
     ],
     maxMistakes: 3,
     cleanReward: 300,
@@ -192,7 +194,7 @@ const LEVELS = [
       { action: "couple", coupled: false, label: "Uncouple before the finishing turn", reward: 100 },
       { action: "brace", braced: false, label: "Release the brace for the calm window", reward: 100 },
       { action: "wind", sheave: 0, coupled: false, braced: false, safeWind: true, windPhase: "calm", expectedWraps: [3, 2, 3], label: "Finish A independently during calm", reward: 200 },
-      { action: "board", label: "Board the final tramway", reward: 500 },
+      { action: "board", coupled: false, braced: false, windPhase: "calm", expectedWraps: [3, 2, 3], label: "Board the final tramway during calm", reward: 500 },
     ],
   },
 ];
@@ -732,10 +734,25 @@ class Game {
     const resultPanel = document.getElementById("result-panel");
     const resultVisible = state.status === "won" || state.status === "lost";
     resultPanel.hidden = !resultVisible;
+    const finalVictory = state.status === "won" &&
+      this.currentLevel === this.levels.length - 1;
+    const bonusSummary = state.bonusAwards
+      .map((award) => `${award.label} +${award.points}`)
+      .join(", ");
     document.getElementById("result-title").textContent =
-      state.status === "won" ? `${this.levels[this.currentLevel].name} complete!` : "Route failed";
+      finalVictory
+        ? "Grand Tramway victory!"
+        : state.status === "won"
+          ? `${this.levels[this.currentLevel].name} complete!`
+          : "Route failed";
     document.getElementById("result-text").textContent = state.status === "won"
-      ? `Score ${state.score}. ${this.currentLevel === 0 ? "Level 2 is unlocked." : "Route objectives complete."}`
+      ? `Score ${state.score}.${bonusSummary ? ` Bonuses: ${bonusSummary}.` : ""} ${
+        finalVictory
+          ? "All five routes cleared!"
+          : this.currentLevel === 0
+            ? "Level 2 is unlocked."
+            : "Route objectives complete."
+      }`
       : `${failureDetails} Your score was ${state.score}. Retry to start fresh.`;
     const retryButton = document.getElementById("retry-level");
     retryButton.hidden = state.status !== "lost";
@@ -748,8 +765,14 @@ class Game {
   updateUnlockUI() {
     const unlockStatus = document.getElementById("unlock-status");
     const unlocked = this.unlockedLevels >= 2;
-    unlockStatus.textContent = unlocked ? "Level 2 unlocked" : "Level 2 locked";
-    unlockStatus.dataset.unlocked = String(unlocked);
+    const finalVictory = this.currentLevel === this.levels.length - 1 &&
+      this.objectives.status === "won";
+    unlockStatus.textContent = finalVictory
+      ? "All routes cleared"
+      : unlocked
+        ? "Level 2 unlocked"
+        : "Level 2 locked";
+    unlockStatus.dataset.unlocked = String(unlocked || finalVictory);
   }
 
   onRetryLevel() {
@@ -1122,14 +1145,26 @@ class Game {
 
     if (this.objectives.active) {
       if (this.objectives.status === "won") {
-        this.hint = "Level 2 is unlocked. Continue from the result panel.";
+        this.hint = this.currentLevel === this.levels.length - 1
+          ? "Grand Tramway victory! All five routes are cleared."
+          : "Level 2 is unlocked. Continue from the result panel.";
         this.render();
         return false;
       }
-      if (!this.objectives.tryBoard()) {
+      if (!this.objectives.tryBoard(
+        this.mechanic.wraps,
+        this.mechanic.windPhase,
+        this.mechanic.coupled,
+        this.mechanic.braced,
+        this.mechanic.spoolsRemaining,
+      )) {
+        const objective = this.objectives.objectives[this.objectives.stepIndex];
         this.hint = this.objectives.status === "lost"
           ? "Route failed. Use Retry to try again."
-          : "Complete the current objective before boarding.";
+          : objective && objective.windPhase &&
+            objective.windPhase !== this.mechanic.windPhase
+            ? `Final boarding needs calm. Wait at the gondola, then press E when calm returns. ${this.objectives.mistakes} / ${this.objectives.maxMistakes} mistakes.`
+            : "Complete the current objective before boarding.";
         this.render();
         return false;
       }
@@ -1146,7 +1181,7 @@ class Game {
       const clearedLevel = this.currentLevel + 1;
       const nextLevel = this.currentLevel + 1;
       if (nextLevel >= this.levels.length) {
-        this.hint = "All five routes cleared! What a lovely ride.";
+        this.hint = "Grand Tramway victory! All five routes cleared.";
         this.render();
         return true;
       }

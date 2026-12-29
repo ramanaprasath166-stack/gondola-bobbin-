@@ -20,6 +20,7 @@ class LevelObjectiveTracker {
     this.objectives = [...(this.levels[index].objectives || [])];
     this.stepIndex = 0;
     this.mistakes = 0;
+    this.bonusAwards = [];
     this.failureReason = "";
     this.maxMistakes = this.levels[index].maxMistakes || (this.objectives.length > 0 ? 3 : 0);
     this.status = this.objectives.length > 0 ? "active" : "inactive";
@@ -97,7 +98,7 @@ class LevelObjectiveTracker {
     return this.completeObjective(objective);
   }
 
-  tryBoard() {
+  tryBoard(currentWraps, windPhase, coupled, braced, spoolsRemaining) {
     if (!this.active) {
       return true;
     }
@@ -106,15 +107,44 @@ class LevelObjectiveTracker {
     }
 
     const objective = this.objectives[this.stepIndex];
-    if (!objective || objective.action !== "board") {
+    const wrapsMatch = objective && objective.expectedWraps
+      ? currentWraps && objective.expectedWraps.every(
+        (wraps, index) => wraps === currentWraps[index],
+      )
+      : true;
+    const timingMatches = objective && (
+      objective.windPhase === undefined || objective.windPhase === windPhase
+    );
+    const couplingMatches = objective && (
+      objective.coupled === undefined || objective.coupled === coupled
+    );
+    const braceMatches = objective && (
+      objective.braced === undefined || objective.braced === braced
+    );
+    if (!objective || objective.action !== "board" || !wrapsMatch ||
+      !timingMatches || !couplingMatches || !braceMatches) {
       this.recordMistake();
       return false;
     }
 
     this.score += objective.reward || 0;
-    if (this.mistakes === 0) {
-      this.score += this.levels[this.levelIndex].cleanReward || 0;
+    const level = this.levels[this.levelIndex];
+    if (this.mistakes === 0 && level.cleanReward) {
+      this.score += level.cleanReward;
+      this.bonusAwards.push({ label: "Clean run", points: level.cleanReward });
     }
+    if (spoolsRemaining > 0 && level.spoolConservationBonus) {
+      this.score += level.spoolConservationBonus;
+      this.bonusAwards.push({
+        label: "Spool reserve",
+        points: level.spoolConservationBonus,
+      });
+    }
+    if (level.victoryReward) {
+      this.score += level.victoryReward;
+      this.bonusAwards.push({ label: "Final victory", points: level.victoryReward });
+    }
+
     this.stepIndex += 1;
     this.status = "won";
     this.notify();
@@ -164,6 +194,7 @@ class LevelObjectiveTracker {
       mistakes: this.mistakes,
       maxMistakes: this.maxMistakes,
       failureReason: this.failureReason,
+      bonusAwards: this.bonusAwards.map((award) => ({ ...award })),
       step: this.stepIndex,
       stepCount: this.objectives.length,
       objective: currentObjective ? currentObjective.label : "",
