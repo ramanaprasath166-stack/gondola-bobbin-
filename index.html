@@ -28,6 +28,7 @@
           <p>Wind the bobbins, master the crosswinds, and guide the gondola to the summit.</p>
           <div class="menu-summary">
             <span>Stations unlocked <strong id="menu-unlocked">1 / 5</strong></span>
+            <span>Stations cleared <strong id="menu-completed">0 / 5</strong></span>
             <span>Best score <strong id="menu-best-score">0</strong></span>
           </div>
           <div class="menu-actions">
@@ -146,14 +147,23 @@
           <strong id="guide-step">Guided step 1 / 4</strong>
           <p id="guide-text">Welcome to Pinevale Calm Station. Gears and wind are paused for practice. Wind Sheave A twice with its button or key 1.</p>
         </aside>
-        <aside id="result-panel" class="result-panel" role="status" aria-live="polite" hidden>
+        <aside
+          id="result-panel"
+          class="result-panel"
+          data-outcome="active"
+          role="status"
+          aria-live="polite"
+          aria-labelledby="result-title"
+          hidden
+        >
           <div>
-            <strong id="result-title"></strong>
+            <h2 id="result-title"></h2>
             <p id="result-text"></p>
           </div>
           <div class="result-actions">
             <button id="retry-level" class="result-button" type="button" hidden>Retry Level 1</button>
             <button id="continue-level" class="result-button" type="button" hidden>Continue to Level 2</button>
+            <button id="result-home" class="result-button secondary-result-button" type="button" hidden>Main menu</button>
           </div>
         </aside>
         <section class="loom-panel" aria-label="Thread winding controls">

@@ -276,6 +276,7 @@ class Game {
     };
     const savedProgress = this.loadProgress();
     this.unlockedLevels = savedProgress.unlockedLevels;
+    this.completedLevels = savedProgress.completedLevels;
     this.bestScore = savedProgress.bestScore;
     this.settings = savedProgress.settings;
     this.hasStarted = false;
@@ -316,6 +317,11 @@ class Game {
     document.getElementById("brace-toggle").addEventListener("click", this.onBraceButton);
     document.getElementById("retry-level").addEventListener("click", this.onRetryLevel);
     document.getElementById("continue-level").addEventListener("click", this.onContinueLevel);
+    document.getElementById("result-home").addEventListener("click", () => {
+      this.hasStarted = false;
+      this.updateMenuUI();
+      this.showScreen("home-screen");
+    });
     document.getElementById("play-button").addEventListener("click", () => this.play());
     document.getElementById("open-levels").addEventListener("click", () => {
       this.updateMenuUI();
@@ -387,6 +393,7 @@ class Game {
   loadProgress() {
     const defaults = {
       unlockedLevels: 1,
+      completedLevels: 0,
       bestScore: 0,
       settings: {
         showGuides: true,
@@ -405,16 +412,21 @@ class Game {
       const saved = JSON.parse(stored);
       if (
         !saved ||
-        (saved.version !== 1 && saved.version !== 2) ||
+        (saved.version !== 1 && saved.version !== 2 && saved.version !== 3) ||
         !Number.isInteger(saved.unlockedLevels) ||
         saved.unlockedLevels < 1 ||
         saved.unlockedLevels > this.levels.length ||
+        (saved.version === 3 &&
+          (!Number.isInteger(saved.completedLevels) ||
+            saved.completedLevels < 0 ||
+            saved.completedLevels > this.levels.length ||
+            saved.completedLevels > saved.unlockedLevels)) ||
         !Number.isSafeInteger(saved.bestScore) ||
         saved.bestScore < 0 ||
         !saved.settings ||
         typeof saved.settings.showGuides !== "boolean" ||
         typeof saved.settings.showHudWarnings !== "boolean" ||
-        (saved.version === 2 &&
+        (saved.version >= 2 &&
           (!Number.isInteger(saved.settings.musicVolume) ||
             saved.settings.musicVolume < 0 || saved.settings.musicVolume > 100 ||
             !Number.isInteger(saved.settings.effectsVolume) ||
@@ -425,6 +437,9 @@ class Game {
 
       return {
         unlockedLevels: saved.unlockedLevels,
+        completedLevels: saved.version === 3
+          ? saved.completedLevels
+          : Math.max(0, saved.unlockedLevels - 1),
         bestScore: saved.bestScore,
         settings: {
           showGuides: saved.settings.showGuides,
@@ -448,8 +463,9 @@ class Game {
 
   saveProgress() {
     const saved = {
-      version: 2,
+      version: 3,
       unlockedLevels: this.unlockedLevels,
+      completedLevels: this.completedLevels,
       bestScore: this.bestScore,
       settings: this.settings,
     };
@@ -477,9 +493,16 @@ class Game {
   updateMenuUI() {
     document.getElementById("menu-unlocked").textContent =
       `${this.unlockedLevels} / ${this.levels.length}`;
+    document.getElementById("menu-completed").textContent =
+      `${this.completedLevels} / ${this.levels.length}`;
     document.getElementById("menu-best-score").textContent = String(this.bestScore);
-    document.getElementById("play-button").textContent =
-      this.hasStarted ? "Resume" : "Play";
+    document.getElementById("play-button").textContent = this.hasStarted
+      ? "Resume"
+      : this.completedLevels === this.levels.length
+        ? "Replay finale"
+        : this.completedLevels > 0
+          ? "Continue"
+          : "Play";
 
     const levelList = document.getElementById("level-list");
     levelList.replaceChildren();
@@ -554,7 +577,7 @@ class Game {
 
   play() {
     if (!this.hasStarted) {
-      this.setLevel(0, true);
+      this.setLevel(Math.min(this.unlockedLevels - 1, this.levels.length - 1), true);
       this.hasStarted = true;
     }
     this.showScreen("game-screen");
@@ -1034,32 +1057,53 @@ class Game {
     const resultPanel = document.getElementById("result-panel");
     const resultVisible = state.status === "won" || state.status === "lost";
     resultPanel.hidden = !resultVisible;
+    if (!resultVisible) {
+      resultPanel.dataset.outcome = "active";
+    }
     const finalVictory = state.status === "won" &&
       this.currentLevel === this.levels.length - 1;
+    const outcome = finalVictory ? "complete" : state.status;
+    resultPanel.dataset.outcome = outcome;
     const bonusSummary = state.bonusAwards
       .map((award) => `${award.label} +${award.points}`)
       .join(", ");
     document.getElementById("result-title").textContent =
       finalVictory
-        ? "Grand Tramway victory!"
+        ? "All five routes cleared!"
         : state.status === "won"
           ? `${this.levels[this.currentLevel].name} complete!`
           : "Route failed";
     document.getElementById("result-text").textContent = state.status === "won"
-      ? `Score ${state.score}.${bonusSummary ? ` Bonuses: ${bonusSummary}.` : ""} ${
-        finalVictory
-          ? "All five routes cleared!"
-          : this.currentLevel === 0
-            ? "Level 2 is unlocked."
-            : "Route objectives complete."
-      }`
+      ? finalVictory
+        ? `Campaign complete: ${this.completedLevels} of ${this.levels.length} stations cleared. Final score ${state.score}; best score ${this.bestScore}.${bonusSummary ? ` Bonuses: ${bonusSummary}.` : ""}`
+        : `${this.levels[this.currentLevel].name} cleared. Campaign progress saved: ${this.completedLevels} of ${this.levels.length} stations. Score ${state.score}.${bonusSummary ? ` Bonuses: ${bonusSummary}.` : ""}`
       : `${failureDetails} Your score was ${state.score}. Retry to start fresh.`;
     const retryButton = document.getElementById("retry-level");
-    retryButton.hidden = state.status !== "lost";
-    retryButton.textContent = `Retry Level ${this.currentLevel + 1}`;
-    document.getElementById("continue-level").hidden =
-      state.status !== "won" || this.currentLevel !== 0 || this.unlockedLevels < 2;
+    retryButton.hidden = !resultVisible;
+    retryButton.textContent =
+      `${state.status === "won" ? "Replay" : "Retry"} Level ${this.currentLevel + 1}`;
+    const continueButton = document.getElementById("continue-level");
+    const nextLevel = this.currentLevel + 1;
+    const canContinue = state.status === "won" &&
+      nextLevel < this.levels.length &&
+      nextLevel < this.unlockedLevels;
+    continueButton.hidden = !canContinue;
+    if (canContinue) {
+      continueButton.textContent = `Next: ${this.levels[nextLevel].name}`;
+    }
+    document.getElementById("result-home").hidden = !resultVisible;
+    if (resultVisible) {
+      this.stop();
+    }
     this.updateUnlockUI();
+    if (resultVisible) {
+      const focusTarget = state.status === "lost"
+        ? retryButton
+        : canContinue
+          ? continueButton
+          : retryButton;
+      focusTarget.focus();
+    }
   }
 
   updateUnlockUI() {
@@ -1070,28 +1114,31 @@ class Game {
     unlockStatus.textContent = finalVictory
       ? "All routes cleared"
       : unlocked
-        ? "Level 2 unlocked"
+        ? `Level ${this.unlockedLevels} unlocked`
         : "Level 2 locked";
     unlockStatus.dataset.unlocked = String(unlocked || finalVictory);
   }
 
   onRetryLevel() {
-    if (!this.objectives.active || this.objectives.status !== "lost") {
+    if (!this.objectives.active ||
+      (this.objectives.status !== "lost" && this.objectives.status !== "won")) {
       return;
     }
     this.setLevel(this.currentLevel, true);
+    this.showScreen("game-screen");
   }
 
   onContinueLevel() {
-    if (
-      this.currentLevel !== 0 ||
-      this.objectives.status !== "won" ||
-      this.unlockedLevels < 2
-    ) {
+    const nextLevel = this.currentLevel + 1;
+    if (this.objectives.status !== "won" ||
+      nextLevel >= this.levels.length ||
+      nextLevel >= this.unlockedLevels) {
       return;
     }
-    this.setLevel(1);
-    this.hint = "Level 2 unlocked. Match the new seam pattern.";
+    this.setLevel(nextLevel);
+    this.hint = `Welcome to ${this.levels[nextLevel].name}.`;
+    this.showScreen("game-screen");
+    this.updateMenuUI();
     this.render();
   }
 
@@ -1514,31 +1561,26 @@ class Game {
       );
       this.particles.burst(176, 76, "#f1c97e", 18);
       const previousUnlockedLevels = this.unlockedLevels;
+      const previousCompletedLevels = this.completedLevels;
+      this.completedLevels = Math.max(this.completedLevels, this.currentLevel + 1);
       this.unlockedLevels = Math.min(
         this.levels.length,
         Math.max(this.unlockedLevels, this.currentLevel + 2),
       );
-      if (this.unlockedLevels !== previousUnlockedLevels) {
+      if (this.unlockedLevels !== previousUnlockedLevels ||
+        this.completedLevels !== previousCompletedLevels) {
         this.saveProgress();
       }
       this.updateMenuUI();
+      this.updateObjectiveUI(this.objectives.getState());
       if (this.currentLevel === 0) {
-        this.updateObjectiveUI(this.objectives.getState());
-        this.hint = "Level 1 complete! Level 2 is unlocked.";
-        this.render();
-        return true;
-      }
-
-      const clearedLevel = this.currentLevel + 1;
-      const nextLevel = this.currentLevel + 1;
-      if (nextLevel >= this.levels.length) {
+        this.hint = "Level 1 cleared! Use Next to continue to Level 2.";
+      } else if (this.currentLevel === this.levels.length - 1) {
         this.hint = "Grand Tramway victory! All five routes cleared.";
-        this.render();
-        return true;
+      } else {
+        this.hint =
+          `${this.levels[this.currentLevel].name} cleared! Your campaign progress is saved.`;
       }
-      this.updateUnlockUI();
-      this.setLevel(nextLevel);
-      this.hint = `Level ${clearedLevel} cleared. Welcome to ${this.levels[nextLevel].name}.`;
       this.render();
       return true;
     }

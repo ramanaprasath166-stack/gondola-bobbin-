@@ -45,6 +45,7 @@ h1 {
 }
 
 .game-panel {
+  position: relative;
   overflow: hidden;
   border: 1px solid #53686a;
   border-radius: 12px;
@@ -467,44 +468,73 @@ h1 {
 }
 
 .result-panel {
+  position: absolute;
+  z-index: 10;
+  inset: 0;
   display: flex;
+  flex-direction: column;
   align-items: center;
-  justify-content: space-between;
-  gap: 16px;
-  padding: 14px 16px;
-  border-top: 1px solid #806c44;
-  background: #2a3028;
+  justify-content: center;
+  gap: 22px;
+  padding: clamp(20px, 6vw, 48px);
+  background:
+    radial-gradient(ellipse at 50% 15%, #355046dd 0, transparent 62%),
+    #10191df2;
   color: #e6dfc9;
+  text-align: center;
 }
 
 .result-panel[hidden] {
   display: none;
 }
 
-.result-panel strong {
+.result-panel h2 {
+  margin: 0;
   color: #f1c97e;
+  font-size: clamp(1.7rem, 5vw, 2.5rem);
 }
 
 .result-panel p {
-  margin: 4px 0 0;
-  font-size: 0.82rem;
+  max-width: 46ch;
+  margin: 12px auto 0;
+  color: #d3ddd4;
+  font-size: clamp(0.9rem, 2.5vw, 1.05rem);
+  line-height: 1.6;
+}
+
+.result-panel[data-outcome="lost"] {
+  background:
+    radial-gradient(ellipse at 50% 15%, #593b3bdd 0, transparent 62%),
+    #10191df2;
+}
+
+.result-panel[data-outcome="lost"] h2 {
+  color: #f0987d;
+}
+
+.result-panel[data-outcome="complete"] {
+  background:
+    radial-gradient(ellipse at 50% 15%, #75603bdd 0, transparent 62%),
+    #10191df5;
 }
 
 .result-actions {
   display: flex;
+  justify-content: center;
   flex-wrap: wrap;
-  gap: 8px;
+  gap: 10px;
 }
 
 .result-button {
-  min-height: 34px;
-  padding: 6px 11px;
+  min-height: 42px;
+  padding: 9px 16px;
   border: 1px solid #9cbd83;
   border-radius: 5px;
   background: #31483e;
   color: #e9f0dc;
   font: inherit;
-  font-size: 0.78rem;
+  font-size: 0.88rem;
+  font-weight: 700;
   cursor: pointer;
 }
 
@@ -515,6 +545,11 @@ h1 {
 .result-button:focus-visible {
   outline: 2px solid #f1c97e;
   outline-offset: 2px;
+}
+
+.secondary-result-button {
+  border-color: #53686a;
+  background: #263a3e;
 }
 
 .loom-heading,
@@ -784,9 +819,18 @@ kbd {
   }
 
   .result-panel {
-    align-items: flex-start;
-    flex-direction: column;
-    padding: 12px 10px;
+    align-items: center;
+    justify-content: center;
+    padding: 24px 16px;
+  }
+
+  .result-actions {
+    width: 100%;
+  }
+
+  .result-button {
+    flex: 1 1 100%;
+    max-width: 280px;
   }
 
   .controls-hint {

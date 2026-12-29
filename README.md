@@ -4,8 +4,9 @@ A browser game with an 800 × 500 canvas, a pixel-art gondola valley, and a
 reusable animation loop configured for five levels.
 
 The title screen includes Play, station selection, a control guide, and settings.
-Unlocked stations, best score, guide/HUD preferences, and separate music and
-sound-effect volumes are saved in the browser's local storage on this device.
+Unlocked and cleared stations, best score, guide/HUD preferences, and separate
+music and sound-effect volumes are saved in the browser's local storage on this
+device.
 
 ## Project structure
 
@@ -38,7 +39,13 @@ Level 1 is a calm mountain-station tutorial with guided, one-sheave-at-a-time
 instructions and crosswind disabled for practice. Correct winding earns
 100 points; three incorrect winding actions lose the lesson and offer a retry.
 Completing the seam and boarding wins Level 1, awards a clean-run bonus, and
-unlocks Level 2 through the result panel.
+unlocks Level 2 through the result screen.
+
+Every win or loss pauses the route and presents a clear result screen. Retry
+restarts the current station immediately; a win offers the next unlocked
+station, replay, or the main menu. The final station has a dedicated campaign
+completion result. Cleared-station progress and unlocks survive reloads, and
+Continue starts at the latest unlocked station.
 
 Level 2 is the Cloudbreak Gear Station. Couple with G, brace with B, wind A
 once and C once to transfer wraps clockwise, uncouple, then wind C once more
