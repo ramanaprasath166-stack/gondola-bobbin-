@@ -37,6 +37,12 @@ thread drift during a gust. The player can wait safely; gusts never cause
 automatic damage or a time-out. Four incorrect puzzle actions fail the route.
 Rejected actions leave the wraps unchanged, and Retry restarts Level 2.
 
+Level 3 is Windly Ridge Station, with seam A · 1, B · 3, C · 1. Crosswinds
+alternate direction with a shorter calm window and a visible warning. Each
+winding objective is safe when the player waits for calm or braces with B;
+unsafe turns are rejected without changing wraps. Four incorrect actions fail
+the route, but waiting through gusts never causes a time-out.
+
 Player interactions require grounded sprite overlap with the sheave or gondola
 hitbox. The loom labels each sheave as ready, in reach, or aligned, and shows
 when the gondola is locked or ready to board.

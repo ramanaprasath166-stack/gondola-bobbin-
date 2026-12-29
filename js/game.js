@@ -69,7 +69,43 @@ const LEVELS = [
       { action: "board", label: "Board the gondola", reward: 250 },
     ],
   },
-  { name: "Sunspool Mesa", sky: "#efc88d", far: "#d99b76", near: "#aa695f", ground: "#78504c", grass: "#d7a367", cable: "#59464b", spool: "#82c5b5", seam: [1, 3, 1] },
+  {
+    name: "Windly Ridge Station",
+    sky: "#b9d5dc",
+    far: "#91b5c5",
+    near: "#587d99",
+    ground: "#3d6078",
+    grass: "#a9d2c8",
+    cable: "#354f66",
+    spool: "#eaa66d",
+    seam: [1, 3, 1],
+    freeBrace: true,
+    windSchedule: {
+      initialCalm: 1.5,
+      calmDuration: 1,
+      warningDuration: 1.5,
+      gustDuration: 2.5,
+      firstDirection: -1,
+    },
+    guide: [
+      { action: "wind", sheave: 0, wraps: 1, text: "Welcome to Windly Ridge. Crosswinds alternate left and right, and cable sway follows the gust. Wind only in a calm window, or brace with B to steady the thread." },
+      { action: "wind", sheave: 1, wraps: 1, text: "Check the forecast before each turn. If a gust is active, brace with B or wait for the next calm window; an unsafe attempt will not change wraps." },
+      { action: "wind", sheave: 2, wraps: 1, text: "Wind Sheave C to 1 wrap. The gust direction tells you which neighbor an unbraced turn would affect." },
+      { action: "wind", sheave: 1, wraps: 2, text: "Sheave B needs two more wraps. You can brace for a steady turn or wait out the short gust cycle." },
+      { action: "wind", sheave: 1, wraps: 3, text: "Finish B at 3 wraps. Check the wind state again before turning; the brace is optional and can be toggled whenever needed." },
+      { action: "board", text: "The A · B · C seam is aligned. Reach the gondola and press E to leave Windly Ridge." },
+    ],
+    maxMistakes: 4,
+    cleanReward: 200,
+    objectives: [
+      { action: "wind", sheave: 0, from: 0, to: 1, safeWind: true, label: "Wind A safely to 1 wrap", reward: 100 },
+      { action: "wind", sheave: 1, from: 0, to: 1, safeWind: true, label: "Wind B safely to 1 wrap", reward: 100 },
+      { action: "wind", sheave: 2, from: 0, to: 1, safeWind: true, label: "Wind C safely to 1 wrap", reward: 100 },
+      { action: "wind", sheave: 1, from: 1, to: 2, safeWind: true, label: "Wind B safely to 2 wraps", reward: 100 },
+      { action: "wind", sheave: 1, from: 2, to: 3, safeWind: true, label: "Finish B safely at 3 wraps", reward: 100 },
+      { action: "board", label: "Board the gondola", reward: 250 },
+    ],
+  },
   { name: "Mosslight Woods", sky: "#afc99a", far: "#779b79", near: "#4b775f", ground: "#385947", grass: "#a1ca73", cable: "#344d44", spool: "#d994ca", seam: [2, 3, 2] },
   { name: "Frostthread Summit", sky: "#b7d9df", far: "#91b5c5", near: "#587d99", ground: "#3d6078", grass: "#a9d2c8", cable: "#354f66", spool: "#f2ae77", seam: [3, 2, 1] },
 ];
@@ -351,7 +387,11 @@ class Game {
     }
 
     const nextBraced = !this.mechanic.braced;
-    if (this.objectives.active && !this.objectives.tryBrace(nextBraced)) {
+    if (
+      this.objectives.active &&
+      !this.levels[this.currentLevel].freeBrace &&
+      !this.objectives.tryBrace(nextBraced)
+    ) {
       const objective = this.objectives.objectives[this.objectives.stepIndex];
       if (this.objectives.status === "lost") {
         this.hint = "Too many incorrect actions. Retry this level.";
@@ -667,6 +707,7 @@ class Game {
         nextWraps,
         this.mechanic.coupled,
         this.mechanic.braced,
+        this.mechanic.windPhase,
       )) {
         if (this.objectives.status === "lost") {
           this.hint = "Too many incorrect winding actions. Retry this level to try again.";
@@ -680,6 +721,11 @@ class Game {
         } else if (objective && objective.action === "wind" &&
           objective.sheave === index && objective.braced && !this.mechanic.braced) {
           this.hint = "Brace the thread before this winding step. No wraps changed.";
+        } else if (objective && objective.action === "wind" &&
+          objective.sheave === index && objective.safeWind &&
+          this.mechanic.windPhase === "warning" && !this.mechanic.braced) {
+          const direction = this.mechanic.windDirection > 0 ? "right" : "left";
+          this.hint = `Gust warning from the ${direction}. Brace with B or wait for calm; wraps stayed unchanged.`;
         } else if (objective && objective.action === "brace" &&
           !this.mechanic.braced && this.mechanic.sway !== 0) {
           const neighbor = (index + (this.mechanic.sway > 0 ? 1 : 2)) % this.mechanic.wraps.length;
@@ -883,6 +929,7 @@ class Game {
         return true;
       }
 
+      const clearedLevel = this.currentLevel + 1;
       const nextLevel = this.currentLevel + 1;
       if (nextLevel >= this.levels.length) {
         this.hint = "All five routes cleared! What a lovely ride.";
@@ -891,7 +938,7 @@ class Game {
       }
       this.updateUnlockUI();
       this.setLevel(nextLevel);
-      this.hint = `Level ${nextLevel + 1} cleared. The next cableway is open.`;
+      this.hint = `Level ${clearedLevel} cleared. Welcome to ${this.levels[nextLevel].name}.`;
       this.render();
       return true;
     }

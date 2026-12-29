@@ -25,7 +25,7 @@ class LevelObjectiveTracker {
     this.notify();
   }
 
-  tryWind(sheave, currentWraps, nextWraps, coupled, braced) {
+  tryWind(sheave, currentWraps, nextWraps, coupled, braced, windPhase) {
     if (!this.active) {
       return true;
     }
@@ -44,8 +44,11 @@ class LevelObjectiveTracker {
     const braceMatches = objective && (
       objective.braced === undefined || objective.braced === braced
     );
+    const windIsSafe = objective && (
+      objective.safeWind !== true || braced || windPhase === "calm"
+    );
     if (!objective || objective.action !== "wind" || objective.sheave !== sheave ||
-      !wrapsMatch || !couplingMatches || !braceMatches) {
+      !wrapsMatch || !couplingMatches || !braceMatches || !windIsSafe) {
       this.recordMistake();
       return false;
     }
