@@ -53,15 +53,7 @@ class SheaveMechanic {
       return false;
     }
 
-    this.advance(index, 1);
-    if (this.coupled) {
-      this.advance((index + 1) % this.wraps.length, 1);
-    }
-    if (this.sway !== 0 && !this.braced) {
-      const downwindIndex = (index + (this.sway > 0 ? 1 : this.wraps.length - 1)) % this.wraps.length;
-      this.advance(downwindIndex, 1);
-    }
-
+    this.wraps = this.previewWind(index);
     this.complete = this.wraps.every((wraps, sheave) => wraps === this.pattern[sheave]);
     this.notify();
     if (this.complete) {
@@ -70,8 +62,22 @@ class SheaveMechanic {
     return true;
   }
 
-  advance(index, amount) {
-    this.wraps[index] = (this.wraps[index] + amount) % 4;
+  previewWind(index) {
+    if (!Number.isInteger(index) || index < 0 || index >= this.wraps.length) {
+      throw new RangeError("Sheave index is outside the configured sheaves.");
+    }
+    const wraps = [...this.wraps];
+    wraps[index] = (wraps[index] + 1) % 4;
+    if (this.coupled) {
+      const coupledIndex = (index + 1) % wraps.length;
+      wraps[coupledIndex] = (wraps[coupledIndex] + 1) % 4;
+    }
+    if (this.sway !== 0 && !this.braced) {
+      const downwindIndex = (index + (this.sway > 0 ? 1 : wraps.length - 1)) % wraps.length;
+      wraps[downwindIndex] = (wraps[downwindIndex] + 1) % 4;
+    }
+
+    return wraps;
   }
 
   toggleCoupled() {

@@ -30,7 +30,36 @@ const LEVELS = [
       { action: "board", label: "Board the gondola", reward: 250 },
     ],
   },
-  { name: "Cloudbreak Pass", sky: "#a9c5e2", far: "#829cc2", near: "#566b9a", ground: "#435678", grass: "#a2c6a1", cable: "#35445f", spool: "#f1b65e", seam: [3, 1, 2] },
+  {
+    name: "Cloudbreak Gear Station",
+    sky: "#a9c5e2",
+    far: "#829cc2",
+    near: "#566b9a",
+    ground: "#435678",
+    grass: "#a2c6a1",
+    cable: "#35445f",
+    spool: "#f1b65e",
+    seam: [2, 1, 2],
+    calm: true,
+    guide: [
+      { action: "couple", coupled: true, text: "Welcome to Cloudbreak Gear Station. Press G or the gear button to couple the reels." },
+      { action: "wind", sheave: 0, wraps: 1, text: "Wind Sheave A once. Its connected neighbor, B, will gain a wrap too." },
+      { action: "wind", sheave: 2, wraps: 1, text: "Momentum travels around the train: wind Sheave C once to add a wrap to C and A." },
+      { action: "couple", coupled: false, text: "A and C now match. Press G to uncouple before the finishing turn." },
+      { action: "wind", sheave: 2, wraps: 2, text: "With the gears free, wind Sheave C once more to finish the seam without transferring momentum." },
+      { action: "board", text: "All seam marks match. Reach the gondola and press E to clear Cloudbreak Gear Station." },
+    ],
+    maxMistakes: 4,
+    cleanReward: 200,
+    objectives: [
+      { action: "couple", coupled: true, label: "Couple the gear train", reward: 100 },
+      { action: "wind", sheave: 0, coupled: true, expectedWraps: [1, 1, 0], label: "Wind A and transfer one wrap to B", reward: 150 },
+      { action: "wind", sheave: 2, coupled: true, expectedWraps: [2, 1, 1], label: "Wind C and transfer one wrap to A", reward: 150 },
+      { action: "couple", coupled: false, label: "Uncouple the gear train", reward: 100 },
+      { action: "wind", sheave: 2, coupled: false, expectedWraps: [2, 1, 2], label: "Finish C without transferring a wrap", reward: 150 },
+      { action: "board", label: "Board the gondola", reward: 250 },
+    ],
+  },
   { name: "Sunspool Mesa", sky: "#efc88d", far: "#d99b76", near: "#aa695f", ground: "#78504c", grass: "#d7a367", cable: "#59464b", spool: "#82c5b5", seam: [1, 3, 1] },
   { name: "Mosslight Woods", sky: "#afc99a", far: "#779b79", near: "#4b775f", ground: "#385947", grass: "#a1ca73", cable: "#344d44", spool: "#d994ca", seam: [2, 3, 2] },
   { name: "Frostthread Summit", sky: "#b7d9df", far: "#91b5c5", near: "#587d99", ground: "#3d6078", grass: "#a9d2c8", cable: "#354f66", spool: "#f2ae77", seam: [3, 2, 1] },
@@ -200,10 +229,7 @@ class Game {
       if (this.levels[this.currentLevel].gearLock) {
         this.hint = "Gears are paused during the calm-station lesson.";
       } else {
-        this.mechanic.toggleCoupled();
-        this.hint = this.mechanic.coupled
-          ? "Gears coupled: winding a sheave also turns the next one clockwise."
-          : "Gears uncoupled: each sheave winds independently.";
+        this.toggleCoupling();
       }
     }
     if (!event.repeat && key === "b") {
@@ -274,14 +300,38 @@ class Game {
 
   onGearButton() {
     this.mouseTarget = null;
+    this.toggleCoupling();
+  }
+
+  toggleCoupling() {
     if (this.levels[this.currentLevel].gearLock) {
-      return;
+      this.hint = "Gears are paused during the calm-station lesson.";
+      this.render();
+      return false;
     }
+    if (this.objectives.active && this.objectives.status !== "active") {
+      this.hint = this.objectives.status === "lost"
+        ? "Lesson failed. Use Retry to restart this station."
+        : "Lesson complete. Continue to the next station.";
+      this.render();
+      return false;
+    }
+
+    const nextCoupled = !this.mechanic.coupled;
+    if (this.objectives.active && !this.objectives.tryCouple(nextCoupled)) {
+      this.hint = this.objectives.status === "lost"
+        ? "Too many incorrect actions. Retry this level."
+        : `Follow the gear objective. ${this.objectives.mistakes} / ${this.objectives.maxMistakes} mistakes.`;
+      this.render();
+      return false;
+    }
+
     this.mechanic.toggleCoupled();
     this.hint = this.mechanic.coupled
-      ? "Gears coupled: winding a sheave also turns the next one clockwise."
-      : "Gears uncoupled: each sheave winds independently.";
+      ? "Gear train coupled. Each wind transfers a wrap clockwise."
+      : "Gear train uncoupled. Sheaves now wind independently.";
     this.render();
+    return true;
   }
 
   onBraceButton() {
@@ -430,6 +480,12 @@ class Game {
         delete sheaveButton.dataset.guide;
       }
     }
+    const gearToggle = document.getElementById("gear-toggle");
+    if (state.coupling !== null) {
+      gearToggle.dataset.guide = "active";
+    } else {
+      delete gearToggle.dataset.guide;
+    }
     const gondolaState = document.getElementById("gondola-state");
     if (state.boarding) {
       gondolaState.dataset.guide = "active";
@@ -446,22 +502,24 @@ class Game {
     document.getElementById("objective-text").textContent = state.status === "active"
       ? `Objective ${state.step + 1} / ${state.stepCount}: ${state.objective}`
       : state.status === "lost"
-        ? "Lesson failed. Restart level 1 to try again."
+        ? `${this.levels[this.currentLevel].name} failed. Retry this level to try again.`
         : state.status === "won"
-          ? "All level 1 objectives complete."
+          ? `All ${this.levels[this.currentLevel].name} objectives complete.`
           : "";
 
     const resultPanel = document.getElementById("result-panel");
     const resultVisible = state.status === "won" || state.status === "lost";
     resultPanel.hidden = !resultVisible;
     document.getElementById("result-title").textContent =
-      state.status === "won" ? "Pinevale complete!" : "Lesson over";
+      state.status === "won" ? `${this.levels[this.currentLevel].name} complete!` : "Route failed";
     document.getElementById("result-text").textContent = state.status === "won"
-      ? `Score ${state.score}. Level 2 is unlocked.`
+      ? `Score ${state.score}. ${this.currentLevel === 0 ? "Level 2 is unlocked." : "Route objectives complete."}`
       : `${state.mistakes} mistakes used. Your score was ${state.score}. Retry to start fresh.`;
-    document.getElementById("retry-level").hidden = state.status !== "lost";
+    const retryButton = document.getElementById("retry-level");
+    retryButton.hidden = state.status !== "lost";
+    retryButton.textContent = `Retry Level ${this.currentLevel + 1}`;
     document.getElementById("continue-level").hidden =
-      state.status !== "won" || this.unlockedLevels < 2;
+      state.status !== "won" || this.currentLevel !== 0 || this.unlockedLevels < 2;
     this.updateUnlockUI();
   }
 
@@ -473,10 +531,10 @@ class Game {
   }
 
   onRetryLevel() {
-    if (this.currentLevel !== 0 || this.objectives.status !== "lost") {
+    if (!this.objectives.active || this.objectives.status !== "lost") {
       return;
     }
-    this.setLevel(0, true);
+    this.setLevel(this.currentLevel, true);
   }
 
   onContinueLevel() {
@@ -557,17 +615,17 @@ class Game {
     }
     if (this.objectives.active && this.objectives.status !== "active") {
       this.hint = this.objectives.status === "lost"
-        ? "Lesson failed. Use Retry Level 1 to try again."
+        ? "Route failed. Use Retry to try again."
         : "Lesson complete. Continue to Level 2.";
       this.render();
       return false;
     }
     if (this.objectives.active) {
-      const currentWraps = this.mechanic.wraps[index];
-      const nextWraps = (currentWraps + 1) % 4;
-      if (!this.objectives.tryWind(index, currentWraps, nextWraps)) {
+      const currentWraps = [...this.mechanic.wraps];
+      const nextWraps = this.mechanic.previewWind(index);
+      if (!this.objectives.tryWind(index, currentWraps, nextWraps, this.mechanic.coupled)) {
         this.hint = this.objectives.status === "lost"
-          ? "Three incorrect winding actions. Retry Level 1 to try again."
+          ? "Too many incorrect winding actions. Retry this level to try again."
           : `Not the guided winding. ${this.objectives.mistakes} / ${this.objectives.maxMistakes} mistakes.`;
         this.render();
         return false;
@@ -734,7 +792,7 @@ class Game {
       }
       if (!this.objectives.tryBoard()) {
         this.hint = this.objectives.status === "lost"
-          ? "Lesson failed. Retry Level 1 to try again."
+          ? "Route failed. Use Retry to try again."
           : "Complete the current objective before boarding.";
         this.render();
         return false;
@@ -742,8 +800,22 @@ class Game {
 
       this.guide.boarded();
       this.unlockedLevels = Math.max(this.unlockedLevels, this.currentLevel + 2);
-      this.updateObjectiveUI(this.objectives.getState());
-      this.hint = "Level 1 complete! Level 2 is unlocked.";
+      if (this.currentLevel === 0) {
+        this.updateObjectiveUI(this.objectives.getState());
+        this.hint = "Level 1 complete! Level 2 is unlocked.";
+        this.render();
+        return true;
+      }
+
+      const nextLevel = this.currentLevel + 1;
+      if (nextLevel >= this.levels.length) {
+        this.hint = "All five routes cleared! What a lovely ride.";
+        this.render();
+        return true;
+      }
+      this.updateUnlockUI();
+      this.setLevel(nextLevel);
+      this.hint = `Level ${nextLevel + 1} cleared. The next cableway is open.`;
       this.render();
       return true;
     }
@@ -807,6 +879,17 @@ class Game {
     }
   }
 
+  drawGear(context, x, y, coupled) {
+    context.fillStyle = "#283d49";
+    context.fillRect(x - 4, y - 2, 9, 5);
+    context.fillRect(x - 2, y - 4, 5, 9);
+    context.fillStyle = coupled ? "#f1c97e" : "#718889";
+    context.fillRect(x - 2, y - 3, 5, 7);
+    context.fillRect(x - 3, y - 1, 7, 3);
+    context.fillStyle = "#283d49";
+    context.fillRect(x - 1, y, 3, 1);
+  }
+
   drawGondola(context, x, y) {
     context.fillStyle = "#344952";
     context.fillRect(x - 1, 20, 2, y - 17);
@@ -857,7 +940,7 @@ class Game {
     }
 
     const threadSway = this.mechanic.braced ? 0 : this.mechanic.sway;
-    context.strokeStyle = "#ead6a4";
+    context.strokeStyle = this.mechanic.coupled ? "#f1c97e" : "#ead6a4";
     context.lineWidth = 1;
     context.beginPath();
     context.moveTo(BOBBINS[0].x, BOBBINS[0].y);
@@ -879,6 +962,9 @@ class Game {
 
     BOBBINS.forEach((bobbin, index) => {
       this.drawBobbin(context, bobbin, level, index);
+      if (this.currentLevel > 0) {
+        this.drawGear(context, bobbin.x, bobbin.y + 11, this.mechanic.coupled);
+      }
     });
 
     if (this.mouseTarget) {

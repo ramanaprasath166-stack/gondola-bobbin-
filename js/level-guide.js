@@ -23,7 +23,15 @@ class LevelGuide {
 
   observe(mechanicState) {
     const step = this.steps[this.stepIndex];
-    if (!step || step.action !== "wind" || mechanicState.wraps[step.sheave] !== step.wraps) {
+    if (!step) {
+      return;
+    }
+
+    const windComplete = step.action === "wind" &&
+      mechanicState.wraps[step.sheave] === step.wraps;
+    const couplingComplete = step.action === "couple" &&
+      mechanicState.coupled === step.coupled;
+    if (!windComplete && !couplingComplete) {
       return;
     }
 
@@ -53,6 +61,7 @@ class LevelGuide {
           ? "Lesson complete. You're ready for the next cableway."
           : "",
       sheave: step && step.action === "wind" ? step.sheave : null,
+      coupling: step && step.action === "couple" ? step.coupled : null,
       boarding: Boolean(step && step.action === "board"),
     };
   }

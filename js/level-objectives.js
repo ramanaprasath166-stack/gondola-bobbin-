@@ -25,7 +25,7 @@ class LevelObjectiveTracker {
     this.notify();
   }
 
-  tryWind(sheave, currentWraps, nextWraps) {
+  tryWind(sheave, currentWraps, nextWraps, coupled) {
     if (!this.active) {
       return true;
     }
@@ -34,21 +34,37 @@ class LevelObjectiveTracker {
     }
 
     const objective = this.objectives[this.stepIndex];
-    if (
-      !objective ||
-      objective.action !== "wind" ||
-      objective.sheave !== sheave ||
-      objective.from !== currentWraps ||
-      objective.to !== nextWraps
-    ) {
+    const wrapsMatch = objective && objective.expectedWraps
+      ? objective.expectedWraps.every((wraps, index) => wraps === nextWraps[index])
+      : objective && objective.from === currentWraps[sheave] &&
+        objective.to === nextWraps[sheave];
+    const couplingMatches = objective && (
+      objective.coupled === undefined || objective.coupled === coupled
+    );
+    if (!objective || objective.action !== "wind" || objective.sheave !== sheave ||
+      !wrapsMatch || !couplingMatches) {
       this.recordMistake();
       return false;
     }
 
-    this.score += objective.reward || 0;
-    this.stepIndex += 1;
-    this.notify();
-    return true;
+    return this.completeObjective(objective);
+  }
+
+  tryCouple(coupled) {
+    if (!this.active) {
+      return true;
+    }
+    if (this.status !== "active") {
+      return false;
+    }
+
+    const objective = this.objectives[this.stepIndex];
+    if (!objective || objective.action !== "couple" || objective.coupled !== coupled) {
+      this.recordMistake();
+      return false;
+    }
+
+    return this.completeObjective(objective);
   }
 
   tryBoard() {
@@ -81,6 +97,13 @@ class LevelObjectiveTracker {
       this.status = "lost";
     }
     this.notify();
+  }
+
+  completeObjective(objective) {
+    this.score += objective.reward || 0;
+    this.stepIndex += 1;
+    this.notify();
+    return true;
   }
 
   get active() {
