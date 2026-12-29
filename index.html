@@ -8,6 +8,7 @@
     <link rel="stylesheet" href="css/style.css">
     <script src="js/sheave-mechanic.js" defer></script>
     <script src="js/level-guide.js" defer></script>
+    <script src="js/level-objectives.js" defer></script>
     <script src="js/game.js" defer></script>
   </head>
   <body>
@@ -21,6 +22,12 @@
           <span id="level-name">Level 1</span>
           <span id="level-count">1 / 5</span>
           <span class="spool-status">Seams aligned <strong id="thread-progress">0 / 3</strong></span>
+          <span class="score-status">Score <strong id="score">0</strong></span>
+          <span id="unlock-status" class="unlock-status" data-unlocked="false">Level 2 locked</span>
+        </div>
+        <div id="objective-panel" class="objective-panel" aria-live="polite">
+          <span id="objective-text">Objective 1 / 6: Wind Sheave A to 1 wrap</span>
+          <span>Errors <strong id="mistakes">0 / 3</strong></span>
         </div>
         <canvas
           id="game-canvas"
@@ -33,7 +40,17 @@
         </canvas>
         <aside id="guide-panel" class="guide-panel" aria-live="polite" aria-label="Level 1 guided lesson">
           <strong id="guide-step">Guided step 1 / 4</strong>
-          <p id="guide-text">Welcome to Pinevale Calm Station. Leave gears off, then wind Sheave A twice with its button or key 1.</p>
+          <p id="guide-text">Welcome to Pinevale Calm Station. Gears and wind are paused for practice. Wind Sheave A twice with its button or key 1.</p>
+        </aside>
+        <aside id="result-panel" class="result-panel" role="status" aria-live="polite" hidden>
+          <div>
+            <strong id="result-title"></strong>
+            <p id="result-text"></p>
+          </div>
+          <div class="result-actions">
+            <button id="retry-level" class="result-button" type="button" hidden>Retry Level 1</button>
+            <button id="continue-level" class="result-button" type="button" hidden>Continue to Level 2</button>
+          </div>
         </aside>
         <section class="loom-panel" aria-label="Thread winding controls">
           <div class="loom-heading">

@@ -13,10 +13,21 @@ const LEVELS = [
     seam: [2, 1, 2],
     calm: true,
     guide: [
-      { action: "wind", sheave: 0, wraps: 2, text: "Welcome to Pinevale Calm Station. Leave gears off, then wind Sheave A twice with its button or key 1." },
+      { action: "wind", sheave: 0, wraps: 2, text: "Welcome to Pinevale Calm Station. Gears and wind are paused for practice. Wind Sheave A twice with its button or key 1." },
       { action: "wind", sheave: 1, wraps: 1, text: "Nice winding. Sheave A now matches. Wind Sheave B once with its button or key 2." },
       { action: "wind", sheave: 2, wraps: 2, text: "Two down. Wind Sheave C twice with its button or key 3 to finish the simple A · B · C seam." },
       { action: "board", text: "The seam is ready. Walk to the gondola on the right and press E to board; there's no crosswind in this lesson." },
+    ],
+    gearLock: true,
+    maxMistakes: 3,
+    cleanReward: 150,
+    objectives: [
+      { action: "wind", sheave: 0, from: 0, to: 1, label: "Wind Sheave A to 1 wrap", reward: 100 },
+      { action: "wind", sheave: 0, from: 1, to: 2, label: "Finish Sheave A at 2 wraps", reward: 100 },
+      { action: "wind", sheave: 1, from: 0, to: 1, label: "Wind Sheave B to 1 wrap", reward: 100 },
+      { action: "wind", sheave: 2, from: 0, to: 1, label: "Wind Sheave C to 1 wrap", reward: 100 },
+      { action: "wind", sheave: 2, from: 1, to: 2, label: "Finish Sheave C at 2 wraps", reward: 100 },
+      { action: "board", label: "Board the gondola", reward: 250 },
     ],
   },
   { name: "Cloudbreak Pass", sky: "#a9c5e2", far: "#829cc2", near: "#566b9a", ground: "#435678", grass: "#a2c6a1", cable: "#35445f", spool: "#f1b65e", seam: [3, 1, 2] },
@@ -76,7 +87,9 @@ class Game {
     this.previousTime = 0;
     this.elapsed = 0;
     this.keys = new Set();
+    this.unlockedLevels = 1;
     this.mechanic = null;
+    this.objectives = null;
     this.mouseTarget = null;
     this.grounded = false;
     this.jumpQueued = false;
@@ -89,6 +102,8 @@ class Game {
     this.onWindButton = this.onWindButton.bind(this);
     this.onGearButton = this.onGearButton.bind(this);
     this.onBraceButton = this.onBraceButton.bind(this);
+    this.onRetryLevel = this.onRetryLevel.bind(this);
+    this.onContinueLevel = this.onContinueLevel.bind(this);
 
     document.addEventListener("keydown", this.onKeyDown);
     document.addEventListener("keyup", this.onKeyUp);
@@ -99,9 +114,15 @@ class Game {
     });
     document.getElementById("gear-toggle").addEventListener("click", this.onGearButton);
     document.getElementById("brace-toggle").addEventListener("click", this.onBraceButton);
+    document.getElementById("retry-level").addEventListener("click", this.onRetryLevel);
+    document.getElementById("continue-level").addEventListener("click", this.onContinueLevel);
     this.guide = new window.LevelGuide(
       levels,
       (state) => this.updateGuideUI(state),
+    );
+    this.objectives = new window.LevelObjectiveTracker(
+      levels,
+      (state) => this.updateObjectiveUI(state),
     );
     this.mechanic = new window.SheaveMechanic(
       levels,
@@ -129,14 +150,18 @@ class Game {
     this.previousTime = 0;
   }
 
-  setLevel(index) {
+  setLevel(index, resetScore) {
     if (!Number.isInteger(index) || index < 0 || index >= this.levels.length) {
       throw new RangeError("Level index is outside the configured levels.");
+    }
+    if (index >= this.unlockedLevels) {
+      throw new RangeError("Level is locked until the previous route is cleared.");
     }
 
     this.currentLevel = index;
     this.resetLevel();
     this.guide.setLevel(index);
+    this.objectives.setLevel(index, resetScore);
     this.mechanic.setLevel(index);
     this.render();
   }
@@ -172,16 +197,24 @@ class Game {
       this.windSheave(Number(key) - 1);
     }
     if (!event.repeat && key === "g") {
-      this.mechanic.toggleCoupled();
-      this.hint = this.mechanic.coupled
-        ? "Gears coupled: winding a sheave also turns the next one clockwise."
-        : "Gears uncoupled: each sheave winds independently.";
+      if (this.levels[this.currentLevel].gearLock) {
+        this.hint = "Gears are paused during the calm-station lesson.";
+      } else {
+        this.mechanic.toggleCoupled();
+        this.hint = this.mechanic.coupled
+          ? "Gears coupled: winding a sheave also turns the next one clockwise."
+          : "Gears uncoupled: each sheave winds independently.";
+      }
     }
     if (!event.repeat && key === "b") {
-      this.mechanic.toggleBrace();
-      this.hint = this.mechanic.braced
-        ? "Crosswind brace set. Wind is steady."
-        : "Brace released. Gusts can sway thread into a neighboring sheave.";
+      if (this.levels[this.currentLevel].calm) {
+        this.hint = "No crosswind at the practice station; you don't need a brace.";
+      } else {
+        this.mechanic.toggleBrace();
+        this.hint = this.mechanic.braced
+          ? "Crosswind brace set. Wind is steady."
+          : "Brace released. Gusts can sway thread into a neighboring sheave.";
+      }
     }
   }
 
@@ -241,6 +274,9 @@ class Game {
 
   onGearButton() {
     this.mouseTarget = null;
+    if (this.levels[this.currentLevel].gearLock) {
+      return;
+    }
     this.mechanic.toggleCoupled();
     this.hint = this.mechanic.coupled
       ? "Gears coupled: winding a sheave also turns the next one clockwise."
@@ -250,6 +286,9 @@ class Game {
 
   onBraceButton() {
     this.mouseTarget = null;
+    if (this.levels[this.currentLevel].calm) {
+      return;
+    }
     this.mechanic.toggleBrace();
     this.hint = this.mechanic.braced
       ? "Crosswind brace set. Wind is steady."
@@ -399,6 +438,60 @@ class Game {
     }
   }
 
+  updateObjectiveUI(state) {
+    document.getElementById("score").textContent = String(state.score);
+    document.getElementById("mistakes").textContent =
+      `${state.mistakes} / ${state.maxMistakes}`;
+    document.getElementById("objective-panel").hidden = !state.active;
+    document.getElementById("objective-text").textContent = state.status === "active"
+      ? `Objective ${state.step + 1} / ${state.stepCount}: ${state.objective}`
+      : state.status === "lost"
+        ? "Lesson failed. Restart level 1 to try again."
+        : state.status === "won"
+          ? "All level 1 objectives complete."
+          : "";
+
+    const resultPanel = document.getElementById("result-panel");
+    const resultVisible = state.status === "won" || state.status === "lost";
+    resultPanel.hidden = !resultVisible;
+    document.getElementById("result-title").textContent =
+      state.status === "won" ? "Pinevale complete!" : "Lesson over";
+    document.getElementById("result-text").textContent = state.status === "won"
+      ? `Score ${state.score}. Level 2 is unlocked.`
+      : `${state.mistakes} mistakes used. Your score was ${state.score}. Retry to start fresh.`;
+    document.getElementById("retry-level").hidden = state.status !== "lost";
+    document.getElementById("continue-level").hidden =
+      state.status !== "won" || this.unlockedLevels < 2;
+    this.updateUnlockUI();
+  }
+
+  updateUnlockUI() {
+    const unlockStatus = document.getElementById("unlock-status");
+    const unlocked = this.unlockedLevels >= 2;
+    unlockStatus.textContent = unlocked ? "Level 2 unlocked" : "Level 2 locked";
+    unlockStatus.dataset.unlocked = String(unlocked);
+  }
+
+  onRetryLevel() {
+    if (this.currentLevel !== 0 || this.objectives.status !== "lost") {
+      return;
+    }
+    this.setLevel(0, true);
+  }
+
+  onContinueLevel() {
+    if (
+      this.currentLevel !== 0 ||
+      this.objectives.status !== "won" ||
+      this.unlockedLevels < 2
+    ) {
+      return;
+    }
+    this.setLevel(1);
+    this.hint = "Level 2 unlocked. Match the new seam pattern.";
+    this.render();
+  }
+
   getPlayerBounds() {
     return {
       x: this.player.x,
@@ -462,6 +555,24 @@ class Game {
       this.render();
       return false;
     }
+    if (this.objectives.active && this.objectives.status !== "active") {
+      this.hint = this.objectives.status === "lost"
+        ? "Lesson failed. Use Retry Level 1 to try again."
+        : "Lesson complete. Continue to Level 2.";
+      this.render();
+      return false;
+    }
+    if (this.objectives.active) {
+      const currentWraps = this.mechanic.wraps[index];
+      const nextWraps = (currentWraps + 1) % 4;
+      if (!this.objectives.tryWind(index, currentWraps, nextWraps)) {
+        this.hint = this.objectives.status === "lost"
+          ? "Three incorrect winding actions. Retry Level 1 to try again."
+          : `Not the guided winding. ${this.objectives.mistakes} / ${this.objectives.maxMistakes} mistakes.`;
+        this.render();
+        return false;
+      }
+    }
 
     if (!this.mechanic.wind(index)) {
       this.hint = "That seam is already complete. Head to the gondola.";
@@ -506,11 +617,18 @@ class Game {
       : `Crosswind: ${state.sway > 0 ? "right" : "left"}${state.braced ? " · braced" : " · gusting"}`;
     windState.dataset.sway = String(state.sway);
     document.getElementById("gear-toggle").setAttribute("aria-pressed", String(state.coupled));
-    document.getElementById("gear-toggle").textContent =
-      `Gear coupling: ${state.coupled ? "on" : "off"} · G`;
+    const gearToggle = document.getElementById("gear-toggle");
+    const gearLocked = Boolean(this.levels[this.currentLevel].gearLock);
+    gearToggle.disabled = gearLocked;
+    gearToggle.textContent = gearLocked
+      ? "Gear coupling: paused for lesson"
+      : `Gear coupling: ${state.coupled ? "on" : "off"} · G`;
     document.getElementById("brace-toggle").setAttribute("aria-pressed", String(state.braced));
-    document.getElementById("brace-toggle").textContent =
-      `Crosswind brace: ${state.braced ? "on" : "off"} · B`;
+    const braceToggle = document.getElementById("brace-toggle");
+    braceToggle.disabled = Boolean(this.levels[this.currentLevel].calm);
+    braceToggle.textContent = this.levels[this.currentLevel].calm
+      ? "Crosswind brace: not needed"
+      : `Crosswind brace: ${state.braced ? "on" : "off"} · B`;
     this.updateGondolaState(state);
   }
 
@@ -567,6 +685,15 @@ class Game {
   }
 
   interact() {
+    if (
+      this.currentLevel === 0 &&
+      this.objectives.status === "won" &&
+      this.isNearGondola()
+    ) {
+      this.onContinueLevel();
+      return;
+    }
+
     if (this.mechanic.complete && this.isNearGondola()) {
       this.boardGondola();
       return;
@@ -599,14 +726,38 @@ class Game {
       return false;
     }
 
+    if (this.objectives.active) {
+      if (this.objectives.status === "won") {
+        this.hint = "Level 2 is unlocked. Continue from the result panel.";
+        this.render();
+        return false;
+      }
+      if (!this.objectives.tryBoard()) {
+        this.hint = this.objectives.status === "lost"
+          ? "Lesson failed. Retry Level 1 to try again."
+          : "Complete the current objective before boarding.";
+        this.render();
+        return false;
+      }
+
+      this.guide.boarded();
+      this.unlockedLevels = Math.max(this.unlockedLevels, this.currentLevel + 2);
+      this.updateObjectiveUI(this.objectives.getState());
+      this.hint = "Level 1 complete! Level 2 is unlocked.";
+      this.render();
+      return true;
+    }
+
     if (this.currentLevel === this.levels.length - 1) {
       this.hint = "All five routes cleared! What a lovely ride.";
       this.render();
       return true;
     }
 
-    this.guide.boarded();
-    this.setLevel(this.currentLevel + 1);
+    const nextLevel = this.currentLevel + 1;
+    this.unlockedLevels = Math.max(this.unlockedLevels, nextLevel + 1);
+    this.updateUnlockUI();
+    this.setLevel(nextLevel);
     this.hint = "New seam pattern. Wind the three sheaves.";
     return true;
   }

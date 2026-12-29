@@ -10,6 +10,8 @@ reusable animation loop configured for five levels.
 - `js/game.js` defines the five level configurations, `Game` loop, rendering,
   and player controls.
 - `js/level-guide.js` provides reusable, data-driven lesson steps.
+- `js/level-objectives.js` checks objectives, mistake limits, score rewards,
+  wins, and route unlocking.
 - `js/sheave-mechanic.js` contains reusable winding, gear-coupling, seam-match,
   and crosswind logic.
 - `assets/` is reserved for images, audio, and other game resources.
@@ -22,7 +24,10 @@ Click a sheave to walk over and wind it. Once all three wraps match the seam,
 reach the gondola and press E to continue.
 
 Level 1 is a calm mountain-station tutorial with guided, one-sheave-at-a-time
-instructions and crosswind disabled for practice.
+instructions and crosswind disabled for practice. Correct winding earns
+100 points; three incorrect winding actions lose the lesson and offer a retry.
+Completing the seam and boarding wins Level 1, awards a clean-run bonus, and
+unlocks Level 2 through the result panel.
 
 Player interactions require grounded sprite overlap with the sheave or gondola
 hitbox. The loom labels each sheave as ready, in reach, or aligned, and shows
