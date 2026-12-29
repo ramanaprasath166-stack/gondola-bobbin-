@@ -9,6 +9,7 @@ reusable animation loop configured for five levels.
 - `css/style.css` contains the page and canvas presentation.
 - `js/game.js` defines the five level configurations, `Game` loop, rendering,
   and player controls.
+- `js/level-guide.js` provides reusable, data-driven lesson steps.
 - `js/sheave-mechanic.js` contains reusable winding, gear-coupling, seam-match,
   and crosswind logic.
 - `assets/` is reserved for images, audio, and other game resources.
@@ -19,6 +20,9 @@ near a sheave. Gear coupling (G) winds the next sheave too; an unbraced
 crosswind can sway thread into a neighbor. Brace with B to wind steadily.
 Click a sheave to walk over and wind it. Once all three wraps match the seam,
 reach the gondola and press E to continue.
+
+Level 1 is a calm mountain-station tutorial with guided, one-sheave-at-a-time
+instructions and crosswind disabled for practice.
 
 Player interactions require grounded sprite overlap with the sheave or gondola
 hitbox. The loom labels each sheave as ready, in reach, or aligned, and shows

@@ -28,6 +28,14 @@ class SheaveMechanic {
   }
 
   update(deltaTime) {
+    if (this.levels[this.levelIndex].calm) {
+      if (this.sway !== 0) {
+        this.sway = 0;
+        this.notify();
+      }
+      return;
+    }
+
     this.elapsed += deltaTime;
     const breeze = Math.sin(this.elapsed * 1.3);
     const nextSway = Math.abs(breeze) < 0.72 ? 0 : Math.sign(breeze);

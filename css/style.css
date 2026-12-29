@@ -84,6 +84,33 @@ h1 {
   background: #1b2b30;
 }
 
+.guide-panel {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  padding: 11px 16px;
+  border-top: 1px solid #806c44;
+  background: #2a3028;
+  color: #e6dfc9;
+}
+
+.guide-panel[hidden] {
+  display: none;
+}
+
+.guide-panel strong {
+  flex: 0 0 auto;
+  color: #f1c97e;
+  font-size: 0.75rem;
+  white-space: nowrap;
+}
+
+.guide-panel p {
+  margin: 0;
+  font-size: 0.8rem;
+  line-height: 1.45;
+}
+
 .loom-heading,
 .wind-readout {
   display: flex;
@@ -203,6 +230,12 @@ h1 {
   color: #c6df9e;
 }
 
+.sheave-button[data-guide="active"],
+#gondola-state[data-guide="active"] {
+  outline: 2px solid #f1c97e;
+  outline-offset: 2px;
+}
+
 .sheave-button:hover,
 .loom-toggle:hover {
   border-color: #9cc8b4;
@@ -310,6 +343,16 @@ kbd {
 
   .loom-panel {
     padding: 12px 10px;
+  }
+
+  .guide-panel {
+    display: block;
+    padding: 10px;
+  }
+
+  .guide-panel strong {
+    display: block;
+    margin-bottom: 4px;
   }
 
   .loom-heading {

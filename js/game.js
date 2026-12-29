@@ -1,7 +1,24 @@
 "use strict";
 
 const LEVELS = [
-  { name: "Pinevale Crossing", sky: "#9bd5ce", far: "#719fa3", near: "#456d78", ground: "#416b58", grass: "#8bc879", cable: "#334e58", spool: "#ed805f", seam: [2, 1, 2] },
+  {
+    name: "Pinevale Calm Station",
+    sky: "#9bd5ce",
+    far: "#719fa3",
+    near: "#456d78",
+    ground: "#416b58",
+    grass: "#8bc879",
+    cable: "#334e58",
+    spool: "#ed805f",
+    seam: [2, 1, 2],
+    calm: true,
+    guide: [
+      { action: "wind", sheave: 0, wraps: 2, text: "Welcome to Pinevale Calm Station. Leave gears off, then wind Sheave A twice with its button or key 1." },
+      { action: "wind", sheave: 1, wraps: 1, text: "Nice winding. Sheave A now matches. Wind Sheave B once with its button or key 2." },
+      { action: "wind", sheave: 2, wraps: 2, text: "Two down. Wind Sheave C twice with its button or key 3 to finish the simple A · B · C seam." },
+      { action: "board", text: "The seam is ready. Walk to the gondola on the right and press E to board; there's no crosswind in this lesson." },
+    ],
+  },
   { name: "Cloudbreak Pass", sky: "#a9c5e2", far: "#829cc2", near: "#566b9a", ground: "#435678", grass: "#a2c6a1", cable: "#35445f", spool: "#f1b65e", seam: [3, 1, 2] },
   { name: "Sunspool Mesa", sky: "#efc88d", far: "#d99b76", near: "#aa695f", ground: "#78504c", grass: "#d7a367", cable: "#59464b", spool: "#82c5b5", seam: [1, 3, 1] },
   { name: "Mosslight Woods", sky: "#afc99a", far: "#779b79", near: "#4b775f", ground: "#385947", grass: "#a1ca73", cable: "#344d44", spool: "#d994ca", seam: [2, 3, 2] },
@@ -82,6 +99,10 @@ class Game {
     });
     document.getElementById("gear-toggle").addEventListener("click", this.onGearButton);
     document.getElementById("brace-toggle").addEventListener("click", this.onBraceButton);
+    this.guide = new window.LevelGuide(
+      levels,
+      (state) => this.updateGuideUI(state),
+    );
     this.mechanic = new window.SheaveMechanic(
       levels,
       (state) => this.updateMechanicUI(state),
@@ -115,6 +136,7 @@ class Game {
 
     this.currentLevel = index;
     this.resetLevel();
+    this.guide.setLevel(index);
     this.mechanic.setLevel(index);
     this.render();
   }
@@ -274,6 +296,7 @@ class Game {
         if (Math.abs(distanceToEdge) <= 4 && this.grounded) {
           this.jumpQueued = true;
         }
+
       } else {
         const distanceToTarget = target.x - (this.player.x + PLAYER_WIDTH / 2);
         this.player.velocityX = Math.abs(distanceToTarget) > 1.5 ? Math.sign(distanceToTarget) * 42 : 0;
@@ -347,6 +370,32 @@ class Game {
       this.isNearGondola()) {
       this.mouseTarget = null;
       this.interact();
+    }
+  }
+
+  updateGuideUI(state) {
+    const panel = document.getElementById("guide-panel");
+    panel.hidden = !state.active;
+    if (!state.active) {
+      return;
+    }
+
+    document.getElementById("guide-step").textContent =
+      state.complete ? "Lesson complete" : `Guided step ${state.stepNumber} / ${state.stepCount}`;
+    document.getElementById("guide-text").textContent = state.text;
+    for (let index = 0; index < BOBBINS.length; index += 1) {
+      const sheaveButton = document.getElementById(`sheave-${index}`);
+      if (state.sheave === index) {
+        sheaveButton.dataset.guide = "active";
+      } else {
+        delete sheaveButton.dataset.guide;
+      }
+    }
+    const gondolaState = document.getElementById("gondola-state");
+    if (state.boarding) {
+      gondolaState.dataset.guide = "active";
+    } else {
+      delete gondolaState.dataset.guide;
     }
   }
 
@@ -435,6 +484,7 @@ class Game {
   }
 
   updateMechanicUI(state) {
+    this.guide.observe(state);
     const pattern = document.getElementById("seam-pattern");
     pattern.replaceChildren();
     state.pattern.forEach((wraps, index) => {
@@ -555,6 +605,7 @@ class Game {
       return true;
     }
 
+    this.guide.boarded();
     this.setLevel(this.currentLevel + 1);
     this.hint = "New seam pattern. Wind the three sheaves.";
     return true;
