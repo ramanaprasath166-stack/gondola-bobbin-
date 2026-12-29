@@ -23,12 +23,19 @@ class SheaveMechanic {
     if (spoolBudget !== undefined && (!Number.isInteger(spoolBudget) || spoolBudget < 1)) {
       throw new RangeError("A configured spool budget must be a positive whole number.");
     }
+    const windStrength = this.levels[index].windStrength === undefined
+      ? 1
+      : this.levels[index].windStrength;
+    if (!Number.isInteger(windStrength) || windStrength < 1) {
+      throw new RangeError("A configured wind strength must be a positive whole number.");
+    }
 
     this.levelIndex = index;
     this.pattern = [...this.levels[index].seam];
     this.wraps = [0, 0, 0];
     this.spoolBudget = spoolBudget === undefined ? null : spoolBudget;
     this.spoolsRemaining = this.spoolBudget;
+    this.windStrength = windStrength;
     this.coupled = false;
     this.braced = false;
     this.complete = false;
@@ -166,7 +173,9 @@ class SheaveMechanic {
     }
     if (this.sway !== 0 && !this.braced) {
       const downwindIndex = (index + (this.sway > 0 ? 1 : wraps.length - 1)) % wraps.length;
-      wraps[downwindIndex] = (wraps[downwindIndex] + 1) % 4;
+      for (let drift = 0; drift < this.windStrength; drift += 1) {
+        wraps[downwindIndex] = (wraps[downwindIndex] + 1) % 4;
+      }
     }
 
     return wraps;
@@ -199,6 +208,7 @@ class SheaveMechanic {
       windPhase: this.windPhase,
       windDirection: this.windDirection,
       timeUntilGust: this.timeUntilGust,
+      windStrength: this.windStrength,
       spoolsRemaining: this.spoolsRemaining,
       spoolBudget: this.spoolBudget,
       matchedCount: this.matchedCount,

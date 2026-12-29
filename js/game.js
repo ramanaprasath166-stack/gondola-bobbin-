@@ -150,7 +150,51 @@ const LEVELS = [
       { action: "board", label: "Board the gondola", reward: 300 },
     ],
   },
-  { name: "Frostthread Summit", sky: "#b7d9df", far: "#91b5c5", near: "#587d99", ground: "#3d6078", grass: "#a9d2c8", cable: "#354f66", spool: "#f2ae77", seam: [3, 2, 1] },
+  {
+    name: "Grand Tramway Summit",
+    sky: "#b7d9df",
+    far: "#91b5c5",
+    near: "#587d99",
+    ground: "#3d6078",
+    grass: "#a9d2c8",
+    cable: "#354f66",
+    spool: "#f2ae77",
+    seam: [3, 2, 3],
+    windStrength: 2,
+    windSchedule: {
+      initialCalm: 2,
+      calmDuration: 1.5,
+      warningDuration: 1.5,
+      gustDuration: 2.5,
+      firstDirection: -1,
+    },
+    spoolBudget: 5,
+    chargeMistimedSpool: true,
+    guide: [
+      { action: "wind", sheave: 0, wraps: 1, text: "Welcome to the Grand Tramway. Wait for the strong gust from the left, then wind A once without bracing: the force will route two extra wraps to C." },
+      { action: "couple", coupled: true, text: "Now couple the gear train. These linked transfers will fill the remaining A, B, and C counts." },
+      { action: "brace", braced: true, text: "Strong gusts can push thread two wraps downstream and shove you in midair. Brace before the linked turns." },
+      { action: "wind", sheave: 0, wraps: 2, text: "Wind A while coupled and braced. The train adds one wrap to B: A · 2, B · 1, C · 2." },
+      { action: "wind", sheave: 1, wraps: 2, text: "Wind B while still coupled. Its linked turn brings the wraps to A · 2, B · 2, C · 3." },
+      { action: "couple", coupled: false, text: "Disconnect the train so the last A turn cannot spill into B." },
+      { action: "brace", braced: false, text: "Release the brace and watch the forecast. The last A turn is allowed only in calm." },
+      { action: "wind", sheave: 0, wraps: 3, text: "Wind A independently in the calm window to finish A · 3, B · 2, C · 3. One spool is reserved for a mistimed attempt." },
+      { action: "board", text: "All three bobbins are routed. Reach the gondola and board the final Grand Tramway." },
+    ],
+    maxMistakes: 3,
+    cleanReward: 300,
+    objectives: [
+      { action: "wind", sheave: 0, braced: false, windPhase: "gust", windDirection: -1, expectedWraps: [1, 0, 2], label: "Route two wraps to C on the strong left gust", reward: 200 },
+      { action: "couple", coupled: true, label: "Couple the linked gear train", reward: 100 },
+      { action: "brace", braced: true, label: "Brace for the strong linked turns", reward: 100 },
+      { action: "wind", sheave: 0, coupled: true, braced: true, safeWind: true, expectedWraps: [2, 1, 2], label: "Wind A and transfer one wrap to B", reward: 150 },
+      { action: "wind", sheave: 1, coupled: true, braced: true, safeWind: true, expectedWraps: [2, 2, 3], label: "Wind B and transfer one wrap to C", reward: 150 },
+      { action: "couple", coupled: false, label: "Uncouple before the finishing turn", reward: 100 },
+      { action: "brace", braced: false, label: "Release the brace for the calm window", reward: 100 },
+      { action: "wind", sheave: 0, coupled: false, braced: false, safeWind: true, windPhase: "calm", expectedWraps: [3, 2, 3], label: "Finish A independently during calm", reward: 200 },
+      { action: "board", label: "Board the final tramway", reward: 500 },
+    ],
+  },
 ];
 
 const WORLD_WIDTH = 200;
@@ -457,7 +501,10 @@ class Game {
       } else if (objective && objective.braced === true && !nextBraced) {
         this.hint = `Keep the brace set until the route is clear. ${this.objectives.mistakes} / ${this.objectives.maxMistakes} mistakes.`;
       } else if (objective && objective.braced === false && nextBraced) {
-        this.hint = `Keep the brace released for the calm-window turn. ${this.objectives.mistakes} / ${this.objectives.maxMistakes} mistakes.`;
+        const instruction = objective.windPhase === "gust"
+          ? "Release the brace so the gust can route thread."
+          : "Keep the brace released for the calm-window turn.";
+        this.hint = `${instruction} ${this.objectives.mistakes} / ${this.objectives.maxMistakes} mistakes.`;
       } else {
         this.hint = `Follow the current objective. ${this.objectives.mistakes} / ${this.objectives.maxMistakes} mistakes.`;
       }
@@ -554,7 +601,8 @@ class Game {
         -PLAYER_MAX_HORIZONTAL_SPEED,
         Math.min(
           PLAYER_MAX_HORIZONTAL_SPEED,
-          this.player.velocityX + this.mechanic.sway * PLAYER_GUST_FORCE * deltaTime,
+          this.player.velocityX + this.mechanic.sway * PLAYER_GUST_FORCE *
+            this.mechanic.windStrength * deltaTime,
         ),
       );
     }
@@ -802,6 +850,8 @@ class Game {
         objective.sheave === index &&
         ((objective.windPhase !== undefined &&
           objective.windPhase !== this.mechanic.windPhase) ||
+          (objective.windDirection !== undefined &&
+            objective.windDirection !== this.mechanic.windDirection) ||
           (objective.safeWind === true && !this.mechanic.braced &&
             this.mechanic.windPhase !== "calm"));
       if (!this.objectives.tryWind(
@@ -811,6 +861,7 @@ class Game {
         this.mechanic.coupled,
         this.mechanic.braced,
         this.mechanic.windPhase,
+        this.mechanic.windDirection,
       )) {
         let spoolLost = false;
         if (mistimedAttempt && this.levels[this.currentLevel].chargeMistimedSpool) {
@@ -826,7 +877,15 @@ class Game {
         } else if (this.objectives.failureReason === "The last spool was lost on a mistimed turn.") {
           this.hint = "The last spool was lost on a mistimed turn. Retry this level.";
         } else if (spoolLost) {
-          if (objective.windPhase === "calm" && this.mechanic.sway !== 0) {
+          if (objective.windPhase === "gust") {
+            const expectedDirection = objective.windDirection > 0 ? "right" : "left";
+            if (this.mechanic.windPhase !== "gust") {
+              this.hint = `Wait for the strong gust from the ${expectedDirection}. One spool spent; wraps stayed unchanged. ${this.mechanic.spoolsRemaining} / ${this.mechanic.spoolBudget} remain.`;
+            } else {
+              const actualDirection = this.mechanic.windDirection > 0 ? "right" : "left";
+              this.hint = `The strong gust is from the ${actualDirection}; this route needs the ${expectedDirection}. One spool spent; wraps stayed unchanged. ${this.mechanic.spoolsRemaining} / ${this.mechanic.spoolBudget} remain.`;
+            }
+          } else if (objective.windPhase === "calm" && this.mechanic.sway !== 0) {
             const neighbor = (index + (this.mechanic.sway > 0 ? 1 : 2)) % this.mechanic.wraps.length;
             this.hint = `The gust would divert thread to Sheave ${String.fromCharCode(65 + neighbor)}. One spool spent; wraps stayed unchanged. Wait for calm. ${this.mechanic.spoolsRemaining} / ${this.mechanic.spoolBudget} remain.`;
           } else if (objective.windPhase === "calm") {
@@ -851,7 +910,9 @@ class Game {
           this.hint = "Brace the thread before this winding step. No wraps changed.";
         } else if (objective && objective.action === "wind" &&
           objective.sheave === index && objective.braced === false && this.mechanic.braced) {
-          this.hint = "Release the brace before the calm-window turn. No wraps changed.";
+          this.hint = objective.windPhase === "gust"
+            ? "Release the brace so the strong gust can route two wraps to its neighbor. No wraps changed."
+            : "Release the brace before the calm-window turn. No wraps changed.";
         } else if (objective && objective.action === "wind" &&
           objective.sheave === index && objective.safeWind &&
           this.mechanic.windPhase === "warning" && !this.mechanic.braced) {
@@ -892,8 +953,9 @@ class Game {
     }
 
     if (!this.mechanic.complete) {
+      const wrapSuffix = this.mechanic.windStrength === 1 ? "" : "s";
       const gustText = this.mechanic.sway !== 0 && !this.mechanic.braced
-        ? " The crosswind nudged its neighbor."
+        ? ` The crosswind routed ${this.mechanic.windStrength} extra wrap${wrapSuffix} to its neighbor.`
         : "";
       this.hint = `Wound sheave ${String.fromCharCode(65 + index)}.${gustText}`;
       this.render();
@@ -932,14 +994,15 @@ class Game {
     }
     const windState = document.getElementById("wind-state");
     const windDirection = state.windDirection > 0 ? "right" : "left";
+    const strengthText = state.windStrength > 1 ? "Strong " : "";
     if (state.windPhase === "warning") {
-      windState.textContent = `Gust warning: from ${windDirection} · brace now`;
+      windState.textContent = `${strengthText}gust warning: from ${windDirection} · brace now`;
     } else if (state.windPhase === "gust") {
       windState.textContent =
-        `Crosswind gusting ${windDirection}${state.braced ? " · brace holding" : " · brace or wait"}`;
+        `${strengthText}crosswind gusting ${windDirection}${state.braced ? " · brace holding" : " · brace or wait"}`;
     } else if (state.timeUntilGust !== null) {
       windState.textContent =
-        `Crosswind calm · gust from ${windDirection} in ${state.timeUntilGust}s`;
+        `${strengthText}crosswind calm · gust from ${windDirection} in ${state.timeUntilGust}s`;
     } else {
       windState.textContent = state.sway === 0
         ? "Crosswind: calm"
@@ -1189,7 +1252,8 @@ class Game {
     const direction = this.mechanic.windDirection;
     const color = this.mechanic.windPhase === "warning" ? "#f1c97e" : "#f0a47b";
     context.fillStyle = color;
-    for (let lane = 0; lane < 3; lane += 1) {
+    const laneCount = 3 + (this.mechanic.windStrength - 1) * 2;
+    for (let lane = 0; lane < laneCount; lane += 1) {
       const y = 39 + lane * 5;
       const x = direction > 0 ? 53 + lane * 9 : 147 - lane * 9;
       const lineX = direction > 0 ? x : x - 12;
@@ -1225,7 +1289,8 @@ class Game {
     context.fillRect(24, 15, 9, 2);
     context.fillRect(157, 14, 3, 17);
     context.fillRect(154, 14, 9, 2);
-    const hangingY = 27 + Math.round(Math.sin(this.elapsed * 1.5) * 2) + this.mechanic.sway;
+    const windSway = this.mechanic.sway * this.mechanic.windStrength;
+    const hangingY = 27 + Math.round(Math.sin(this.elapsed * 1.5) * 2) + windSway;
     this.drawGondola(context, 111, hangingY);
 
     for (const platform of PLATFORMS) {
@@ -1239,7 +1304,7 @@ class Game {
       }
     }
 
-    const threadSway = this.mechanic.braced ? 0 : this.mechanic.sway;
+    const threadSway = this.mechanic.braced ? 0 : windSway;
     context.strokeStyle = this.mechanic.coupled ? "#f1c97e" : "#ead6a4";
     context.lineWidth = 1;
     context.beginPath();

@@ -54,6 +54,15 @@ spends a spool and counts as a mistake. Three incorrect actions or running
 out of spools before alignment fails the workshop. Waiting through gusts is
 safe; the forecast warns before each one.
 
+Level 5 is the final Grand Tramway Summit. Its A · 3, B · 2, C · 3 seam uses
+a strong crosswind: the opening unbraced A turn must catch the first left gust,
+which routes two extra wraps to C. Couple and brace for linked A and B turns,
+then uncouple, release the brace, and finish A independently in a calm window.
+The four correct winds use four of five spools, leaving one recovery attempt.
+Mistimed turns spend a spool without changing wraps; three errors or running
+out of spools before alignment fails the route. Strong wind also doubles its
+airborne push and visible sway.
+
 Player interactions require grounded sprite overlap with the sheave or gondola
 hitbox. The loom labels each sheave as ready, in reach, or aligned, and shows
 when the gondola is locked or ready to board.
