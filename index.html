@@ -18,15 +18,43 @@
         <h1>Gondola Bobbin</h1>
       </header>
       <section class="game-panel" aria-label="Game">
-        <div class="game-status" aria-live="polite">
-          <span id="level-name">Level 1</span>
-          <span id="level-count">1 / 5</span>
-          <span class="spool-status">Seams aligned <strong id="thread-progress">0 / 3</strong></span>
-          <span class="score-status">Score <strong id="score">0</strong></span>
-          <span id="spool-resource" class="score-status" data-empty="false" aria-live="polite" hidden>
-            Spools <strong id="spools-remaining">0 / 0</strong>
-          </span>
-          <span id="unlock-status" class="unlock-status" data-unlocked="false">Level 2 locked</span>
+        <div class="game-status" role="group" aria-label="Live game HUD">
+          <div class="hud-metric hud-level">
+            <span class="hud-label">Level</span>
+            <strong id="level-name">Pinevale Calm Station</strong>
+            <small id="level-count">1 / 5</small>
+          </div>
+          <div class="hud-metric">
+            <span class="hud-label">Score</span>
+            <strong id="score">0</strong>
+          </div>
+          <div class="hud-metric">
+            <span class="hud-label">Time</span>
+            <time id="level-timer" datetime="PT0S">00:00</time>
+          </div>
+          <div id="objective-hud" class="hud-metric objective-hud" role="progressbar"
+            aria-label="Objective progress" aria-valuemin="0" aria-valuemax="6"
+            aria-valuenow="0" aria-valuetext="0 of 6 objectives complete">
+            <span class="hud-label">Objectives</span>
+            <strong id="objective-progress">0 / 6</strong>
+            <span class="objective-meter" aria-hidden="true">
+              <span id="objective-progress-fill"></span>
+            </span>
+          </div>
+          <div class="hud-metric">
+            <span class="hud-label">Seams aligned</span>
+            <strong id="thread-progress">0 / 3</strong>
+          </div>
+          <div id="spool-resource" class="hud-metric" data-empty="false" aria-live="polite" hidden>
+            <span class="hud-label">Spools</span>
+            <strong id="spools-remaining">0 / 0</strong>
+          </div>
+          <div id="unlock-status" class="hud-metric unlock-status" data-unlocked="false">
+            Level 2 locked
+          </div>
+          <div id="hud-warning" class="hud-warning" data-state="calm" aria-live="off">
+            No active warnings
+          </div>
         </div>
         <div id="objective-panel" class="objective-panel" aria-live="polite">
           <span id="objective-text">Objective 1 / 6: Wind Sheave A to 1 wrap</span>

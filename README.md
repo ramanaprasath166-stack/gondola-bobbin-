@@ -75,6 +75,11 @@ Movement and wind forces use a fixed 120 Hz physics step. Platform landings
 resolve at the player's swept crossing point, preventing missed collisions
 during falls; falling out of the valley resets the player safely.
 
+The live HUD shows the current station, cumulative score, per-level elapsed
+time, completed objective count, seam alignment, and any spool or wind warning.
+The timer resets on retry or level change and pauses on a win or loss; it is
+informational and never creates a timeout.
+
 Level configuration, drawing, and input are in `js/game.js`; the reusable
 wind/coupling/crosswind logic is in `js/sheave-mechanic.js`. Call
 `game.setLevel(index)` to load another configured level.

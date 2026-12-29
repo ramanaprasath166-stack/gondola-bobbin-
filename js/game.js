@@ -264,6 +264,8 @@ class Game {
     this.previousTime = 0;
     this.accumulator = 0;
     this.elapsed = 0;
+    this.levelElapsed = 0;
+    this.lastHudSecond = -1;
     this.keys = new Set();
     this.unlockedLevels = 1;
     this.mechanic = null;
@@ -346,6 +348,8 @@ class Game {
   }
 
   resetLevel() {
+    this.levelElapsed = 0;
+    this.lastHudSecond = -1;
     this.player = { x: 12, y: 81, velocityX: 0, velocityY: 0 };
     this.grounded = false;
     this.jumpQueued = false;
@@ -540,6 +544,9 @@ class Game {
     let steps = 0;
     while (this.accumulator >= FIXED_STEP && steps < MAX_PHYSICS_STEPS) {
       this.elapsed += FIXED_STEP;
+      if (!this.objectives.active || this.objectives.status === "active") {
+        this.levelElapsed += FIXED_STEP;
+      }
       this.mechanic.update(FIXED_STEP);
       this.update(FIXED_STEP);
       this.accumulator -= FIXED_STEP;
@@ -722,6 +729,18 @@ class Game {
     document.getElementById("mistakes").textContent =
       `${state.mistakes} / ${state.maxMistakes}`;
     document.getElementById("objective-panel").hidden = !state.active;
+    const objectiveHud = document.getElementById("objective-hud");
+    objectiveHud.hidden = !state.active;
+    document.getElementById("objective-progress").textContent =
+      `${state.step} / ${state.stepCount}`;
+    objectiveHud.setAttribute("aria-valuemax", String(Math.max(state.stepCount, 1)));
+    objectiveHud.setAttribute("aria-valuenow", String(state.step));
+    objectiveHud.setAttribute(
+      "aria-valuetext",
+      `${state.step} of ${state.stepCount} objectives complete`,
+    );
+    document.getElementById("objective-progress-fill").style.width =
+      `${state.stepCount === 0 ? 0 : (state.step / state.stepCount) * 100}%`;
     const failureDetails = state.failureReason || `${state.mistakes} mistakes used.`;
     document.getElementById("objective-text").textContent = state.status === "active"
       ? `Objective ${state.step + 1} / ${state.stepCount}: ${state.objective}`
@@ -1015,9 +1034,33 @@ class Game {
       document.getElementById("spools-remaining").textContent =
         `${state.spoolsRemaining} / ${state.spoolBudget}`;
     }
-    const windState = document.getElementById("wind-state");
+    const warning = document.getElementById("hud-warning");
     const windDirection = state.windDirection > 0 ? "right" : "left";
-    const strengthText = state.windStrength > 1 ? "Strong " : "";
+    const windStrength = state.windStrength > 1 ? "Strong " : "";
+    if (state.spoolsRemaining === 0 && !state.complete) {
+      warning.textContent = "Critical: no spools remain.";
+      warning.dataset.state = "danger";
+    } else if (state.windPhase === "warning") {
+      warning.textContent = `${windStrength}gust warning from the ${windDirection} · brace now`;
+      warning.dataset.state = "warning";
+    } else if (state.windPhase === "gust" && !state.braced) {
+      warning.textContent = `${windStrength}gust active from the ${windDirection} · brace or wait`;
+      warning.dataset.state = "danger";
+    } else if (state.windPhase === "gust") {
+      warning.textContent = `${windStrength}gust from the ${windDirection} · brace holding`;
+      warning.dataset.state = "warning";
+    } else if (state.spoolsRemaining === 1 && !state.complete) {
+      warning.textContent = "One spool remains; protect it for the route's final turn.";
+      warning.dataset.state = "warning";
+    } else if (state.timeUntilGust !== null) {
+      warning.textContent = `Crosswind calm · next gust from the ${windDirection} in ${state.timeUntilGust}s`;
+      warning.dataset.state = "calm";
+    } else {
+      warning.textContent = "No active warnings";
+      warning.dataset.state = "calm";
+    }
+    const windState = document.getElementById("wind-state");
+    const strengthText = windStrength;
     if (state.windPhase === "warning") {
       windState.textContent = `${strengthText}gust warning: from ${windDirection} · brace now`;
     } else if (state.windPhase === "gust") {
@@ -1402,6 +1445,15 @@ class Game {
     document.getElementById("level-name").textContent = level.name;
     document.getElementById("level-count").textContent =
       `${this.currentLevel + 1} / ${this.levels.length}`;
+    const elapsedSeconds = Math.floor(this.levelElapsed);
+    if (elapsedSeconds !== this.lastHudSecond) {
+      const minutes = String(Math.floor(elapsedSeconds / 60)).padStart(2, "0");
+      const seconds = String(elapsedSeconds % 60).padStart(2, "0");
+      const timer = document.getElementById("level-timer");
+      timer.textContent = `${minutes}:${seconds}`;
+      timer.setAttribute("datetime", `PT${elapsedSeconds}S`);
+      this.lastHudSecond = elapsedSeconds;
+    }
     document.getElementById("game-hint").textContent = this.hint;
     this.updateObjectStates();
   }
