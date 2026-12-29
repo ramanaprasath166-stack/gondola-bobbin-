@@ -80,6 +80,11 @@ h1 {
   color: #f1c97e;
 }
 
+#spool-resource[data-empty="true"],
+#spool-resource[data-empty="true"] strong {
+  color: #f0987d;
+}
+
 .unlock-status[data-unlocked="true"] {
   color: #b7d893;
 }

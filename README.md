@@ -45,6 +45,13 @@ player sideways while airborne; steer into the wind or brace to resist it.
 Four incorrect actions fail the route, but waiting through gusts never causes
 a time-out.
 
+Level 4 is the Frostthread Gear Workshop. Its A · 2, B · 3, C · 2 seam has a
+five-spool limit: couple, wind A, B, and C once each, uncouple, then wind B
+once independently. Gear transfers make that four-turn route possible; an
+unbraced gust can still divert a wrap and spend a spool. Brace or wait for
+calm, and route within the budget. If the last spool is spent before the seam
+matches, the workshop fails and can be retried.
+
 Player interactions require grounded sprite overlap with the sheave or gondola
 hitbox. The loom labels each sheave as ready, in reach, or aligned, and shows
 when the gondola is locked or ready to board.

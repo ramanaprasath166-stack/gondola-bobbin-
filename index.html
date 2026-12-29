@@ -23,11 +23,14 @@
           <span id="level-count">1 / 5</span>
           <span class="spool-status">Seams aligned <strong id="thread-progress">0 / 3</strong></span>
           <span class="score-status">Score <strong id="score">0</strong></span>
+          <span id="spool-resource" class="score-status" data-empty="false" aria-live="polite" hidden>
+            Spools <strong id="spools-remaining">0 / 0</strong>
+          </span>
           <span id="unlock-status" class="unlock-status" data-unlocked="false">Level 2 locked</span>
         </div>
         <div id="objective-panel" class="objective-panel" aria-live="polite">
           <span id="objective-text">Objective 1 / 6: Wind Sheave A to 1 wrap</span>
-          <span>Errors <strong id="mistakes">0 / 3</strong></span>
+          <span id="mistake-readout">Errors <strong id="mistakes">0 / 3</strong></span>
         </div>
         <canvas
           id="game-canvas"

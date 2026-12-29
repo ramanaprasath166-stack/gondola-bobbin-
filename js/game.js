@@ -106,7 +106,39 @@ const LEVELS = [
       { action: "board", label: "Board the gondola", reward: 250 },
     ],
   },
-  { name: "Mosslight Woods", sky: "#afc99a", far: "#779b79", near: "#4b775f", ground: "#385947", grass: "#a1ca73", cable: "#344d44", spool: "#d994ca", seam: [2, 3, 2] },
+  {
+    name: "Frostthread Gear Workshop",
+    sky: "#c5deea",
+    far: "#93b3c5",
+    near: "#607d98",
+    ground: "#40566e",
+    grass: "#b3d0c7",
+    cable: "#2f465c",
+    spool: "#f0bd77",
+    seam: [2, 3, 2],
+    spoolBudget: 5,
+    freeBrace: true,
+    freeWinding: true,
+    windSchedule: {
+      initialCalm: 2,
+      calmDuration: 1.5,
+      warningDuration: 1.5,
+      gustDuration: 2.5,
+      firstDirection: 1,
+    },
+    guide: [
+      { action: "couple", coupled: true, text: "Welcome to Frostthread Gear Workshop. You have five spools and four turns in the planned route. Couple the gear train before routing thread." },
+      { action: "wind", sheave: 0, wraps: 1, text: "Coupled turns add a wrap to the selected sheave and its neighbor. Wind A once: A · 1, B · 1, C · 0." },
+      { action: "wind", sheave: 1, wraps: 2, text: "Route through B next. Its gear transfers a wrap to C: A · 1, B · 2, C · 1." },
+      { action: "wind", sheave: 2, wraps: 2, text: "Wind C once while coupled to bring A · 2, B · 2, C · 2. Watch the crosswind; a diverted turn still spends a spool." },
+      { action: "couple", coupled: false, text: "The A and C counts now match. Uncouple before the final B turn so the gear does not over-wind C." },
+      { action: "wind", sheave: 1, wraps: 3, text: "Wind B once independently. That completes A · 2, B · 3, C · 2 with one spare spool." },
+      { action: "board", text: "The seam is aligned. Reach the gondola and press E to finish the frozen workshop route." },
+    ],
+    objectives: [
+      { action: "board", label: "Route the seam with five spools, then board", reward: 400 },
+    ],
+  },
   { name: "Frostthread Summit", sky: "#b7d9df", far: "#91b5c5", near: "#587d99", ground: "#3d6078", grass: "#a9d2c8", cable: "#354f66", spool: "#f2ae77", seam: [3, 2, 1] },
 ];
 
@@ -372,7 +404,11 @@ class Game {
     }
 
     const nextCoupled = !this.mechanic.coupled;
-    if (this.objectives.active && !this.objectives.tryCouple(nextCoupled)) {
+    if (
+      this.objectives.active &&
+      !this.levels[this.currentLevel].freeWinding &&
+      !this.objectives.tryCouple(nextCoupled)
+    ) {
       this.hint = this.objectives.status === "lost"
         ? "Too many incorrect actions. Retry this level."
         : `Follow the current objective. ${this.objectives.mistakes} / ${this.objectives.maxMistakes} mistakes.`;
@@ -627,10 +663,13 @@ class Game {
     document.getElementById("mistakes").textContent =
       `${state.mistakes} / ${state.maxMistakes}`;
     document.getElementById("objective-panel").hidden = !state.active;
+    document.getElementById("mistake-readout").hidden =
+      Boolean(this.levels[this.currentLevel].freeWinding);
+    const failureDetails = state.failureReason || `${state.mistakes} mistakes used.`;
     document.getElementById("objective-text").textContent = state.status === "active"
       ? `Objective ${state.step + 1} / ${state.stepCount}: ${state.objective}`
       : state.status === "lost"
-        ? `${this.levels[this.currentLevel].name} failed. Retry this level to try again.`
+        ? `${this.levels[this.currentLevel].name} failed. ${failureDetails} Retry this level to try again.`
         : state.status === "won"
           ? `All ${this.levels[this.currentLevel].name} objectives complete.`
           : "";
@@ -642,7 +681,7 @@ class Game {
       state.status === "won" ? `${this.levels[this.currentLevel].name} complete!` : "Route failed";
     document.getElementById("result-text").textContent = state.status === "won"
       ? `Score ${state.score}. ${this.currentLevel === 0 ? "Level 2 is unlocked." : "Route objectives complete."}`
-      : `${state.mistakes} mistakes used. Your score was ${state.score}. Retry to start fresh.`;
+      : `${failureDetails} Your score was ${state.score}. Retry to start fresh.`;
     const retryButton = document.getElementById("retry-level");
     retryButton.hidden = state.status !== "lost";
     retryButton.textContent = `Retry Level ${this.currentLevel + 1}`;
@@ -794,9 +833,21 @@ class Game {
     }
 
     if (!this.mechanic.wind(index)) {
-      this.hint = "That seam is already complete. Head to the gondola.";
+      if (this.mechanic.spoolsRemaining === 0 && !this.mechanic.complete) {
+        this.objectives.fail("No spools remain and the seam is incomplete.");
+        this.hint = "No spools remain. Retry this level to route the thread again.";
+      } else {
+        this.hint = "That seam is already complete. Head to the gondola.";
+      }
       this.render();
-      return;
+      return false;
+    }
+
+    if (this.mechanic.spoolsRemaining === 0 && !this.mechanic.complete) {
+      this.objectives.fail("All spools were used before the seam matched.");
+      this.hint = "All spools are used, but the seam is still mismatched. Retry this level.";
+      this.render();
+      return false;
     }
 
     if (!this.mechanic.complete) {
@@ -830,6 +881,14 @@ class Game {
     });
     document.getElementById("thread-progress").textContent = `${state.matchedCount} / 3`;
     document.getElementById("matched-progress").textContent = `${state.matchedCount} / 3`;
+    const spoolResource = document.getElementById("spool-resource");
+    const hasSpoolLimit = state.spoolsRemaining !== null;
+    spoolResource.hidden = !hasSpoolLimit;
+    spoolResource.dataset.empty = String(hasSpoolLimit && state.spoolsRemaining === 0);
+    if (hasSpoolLimit) {
+      document.getElementById("spools-remaining").textContent =
+        `${state.spoolsRemaining} / ${state.spoolBudget}`;
+    }
     const windState = document.getElementById("wind-state");
     const windDirection = state.windDirection > 0 ? "right" : "left";
     if (state.windPhase === "warning") {

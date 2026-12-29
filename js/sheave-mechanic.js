@@ -19,9 +19,16 @@ class SheaveMechanic {
       throw new RangeError("Level index is outside the configured levels.");
     }
 
+    const spoolBudget = this.levels[index].spoolBudget;
+    if (spoolBudget !== undefined && (!Number.isInteger(spoolBudget) || spoolBudget < 1)) {
+      throw new RangeError("A configured spool budget must be a positive whole number.");
+    }
+
     this.levelIndex = index;
     this.pattern = [...this.levels[index].seam];
     this.wraps = [0, 0, 0];
+    this.spoolBudget = spoolBudget === undefined ? null : spoolBudget;
+    this.spoolsRemaining = this.spoolBudget;
     this.coupled = false;
     this.braced = false;
     this.complete = false;
@@ -121,11 +128,14 @@ class SheaveMechanic {
     if (!Number.isInteger(index) || index < 0 || index >= this.wraps.length) {
       throw new RangeError("Sheave index is outside the configured sheaves.");
     }
-    if (this.complete) {
+    if (this.complete || (this.spoolsRemaining !== null && this.spoolsRemaining <= 0)) {
       return false;
     }
 
     this.wraps = this.previewWind(index);
+    if (this.spoolsRemaining !== null) {
+      this.spoolsRemaining -= 1;
+    }
     this.complete = this.wraps.every((wraps, sheave) => wraps === this.pattern[sheave]);
     this.notify();
     if (this.complete) {
@@ -179,6 +189,8 @@ class SheaveMechanic {
       windPhase: this.windPhase,
       windDirection: this.windDirection,
       timeUntilGust: this.timeUntilGust,
+      spoolsRemaining: this.spoolsRemaining,
+      spoolBudget: this.spoolBudget,
       matchedCount: this.matchedCount,
       complete: this.complete,
     };

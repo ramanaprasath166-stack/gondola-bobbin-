@@ -20,6 +20,7 @@ class LevelObjectiveTracker {
     this.objectives = [...(this.levels[index].objectives || [])];
     this.stepIndex = 0;
     this.mistakes = 0;
+    this.failureReason = "";
     this.maxMistakes = this.levels[index].maxMistakes || (this.objectives.length > 0 ? 3 : 0);
     this.status = this.objectives.length > 0 ? "active" : "inactive";
     this.notify();
@@ -31,6 +32,9 @@ class LevelObjectiveTracker {
     }
     if (this.status !== "active") {
       return false;
+    }
+    if (this.levels[this.levelIndex].freeWinding) {
+      return true;
     }
 
     const objective = this.objectives[this.stepIndex];
@@ -114,10 +118,25 @@ class LevelObjectiveTracker {
     return true;
   }
 
+  fail(reason) {
+    if (!this.active || this.status !== "active") {
+      return false;
+    }
+    if (typeof reason !== "string" || reason.trim() === "") {
+      throw new TypeError("A route failure reason must be a non-empty string.");
+    }
+
+    this.failureReason = reason;
+    this.status = "lost";
+    this.notify();
+    return true;
+  }
+
   recordMistake() {
     this.mistakes += 1;
     if (this.mistakes >= this.maxMistakes) {
       this.status = "lost";
+      this.failureReason = "Too many incorrect actions.";
     }
     this.notify();
   }
@@ -141,6 +160,7 @@ class LevelObjectiveTracker {
       score: this.score,
       mistakes: this.mistakes,
       maxMistakes: this.maxMistakes,
+      failureReason: this.failureReason,
       step: this.stepIndex,
       stepCount: this.objectives.length,
       objective: currentObjective ? currentObjective.label : "",
