@@ -17,6 +17,61 @@
         <p class="eyebrow">Five-level adventure</p>
         <h1>Gondola Bobbin</h1>
       </header>
+      <p id="storage-warning" class="storage-warning" role="status" hidden></p>
+      <section id="home-screen" class="menu-screen" aria-labelledby="home-title">
+        <div class="menu-card home-card">
+          <p class="eyebrow">A five-station cableway adventure</p>
+          <h2 id="home-title">Ready to ride?</h2>
+          <p>Wind the bobbins, master the crosswinds, and guide the gondola to the summit.</p>
+          <div class="menu-summary">
+            <span>Stations unlocked <strong id="menu-unlocked">1 / 5</strong></span>
+            <span>Best score <strong id="menu-best-score">0</strong></span>
+          </div>
+          <div class="menu-actions">
+            <button id="play-button" class="menu-button primary-button" type="button">Play</button>
+            <button id="open-levels" class="menu-button" type="button">Level selection</button>
+            <button id="open-how-to-play" class="menu-button" type="button">How to play</button>
+            <button id="open-settings" class="menu-button" type="button">Settings</button>
+          </div>
+        </div>
+      </section>
+      <section id="level-select-screen" class="menu-screen" aria-labelledby="level-select-title" hidden>
+        <div class="menu-card">
+          <h2 id="level-select-title">Choose a station</h2>
+          <p>Replay any station you have unlocked. Your best score is saved separately.</p>
+          <div id="level-list" class="level-list"></div>
+          <button class="menu-button back-button" type="button" data-screen="home-screen">Back</button>
+        </div>
+      </section>
+      <section id="how-to-play-screen" class="menu-screen" aria-labelledby="how-to-play-title" hidden>
+        <div class="menu-card">
+          <h2 id="how-to-play-title">How to play</h2>
+          <ul class="how-to-list">
+            <li>Match the target seam by winding bobbins A, B, and C to their wrap counts.</li>
+            <li>Use keys 1–3 or the bobbin buttons. Press E nearby to wind or board.</li>
+            <li>Move with A/D or the arrow keys; jump with Space. Click a platform or bobbin to walk there.</li>
+            <li>Press G to couple gears and B to brace. Unbraced crosswinds can divert thread and push you in midair.</li>
+            <li>Watch the live HUD for objective progress, spool reserves, and gust warnings. Waiting is safe; there are no time limits.</li>
+          </ul>
+          <button class="menu-button back-button" type="button" data-screen="home-screen">Back</button>
+        </div>
+      </section>
+      <section id="settings-screen" class="menu-screen" aria-labelledby="settings-title" hidden>
+        <div class="menu-card">
+          <h2 id="settings-title">Settings</h2>
+          <label class="setting-row">
+            <input id="setting-guides" type="checkbox" checked>
+            <span><strong>Guided lesson panels</strong><small>Show step-by-step station instructions.</small></span>
+          </label>
+          <label class="setting-row">
+            <input id="setting-hud-warnings" type="checkbox" checked>
+            <span><strong>HUD warning banner</strong><small>Show spool and crosswind alerts above the canvas.</small></span>
+          </label>
+          <p id="settings-save-status" class="settings-save-status">Changes are saved automatically on this device.</p>
+          <button class="menu-button back-button" type="button" data-screen="home-screen">Back</button>
+        </div>
+      </section>
+      <section id="game-screen" class="game-screen" hidden>
       <section class="game-panel" aria-label="Game">
         <div class="game-status" role="group" aria-label="Live game HUD">
           <div class="hud-metric hud-level">
@@ -52,6 +107,7 @@
           <div id="unlock-status" class="hud-metric unlock-status" data-unlocked="false">
             Level 2 locked
           </div>
+          <button id="game-menu" class="hud-menu-button" type="button">Menu</button>
           <div id="hud-warning" class="hud-warning" data-state="calm" aria-live="off">
             No active warnings
           </div>
@@ -117,6 +173,7 @@
         <p id="game-hint" class="game-hint" aria-live="polite">Match the seam pattern by winding each sheave.</p>
         <p class="controls-hint"><span>Move <kbd>A</kbd><kbd>D</kbd> / <kbd>←</kbd><kbd>→</kbd></span><span>Jump <kbd>Space</kbd></span><span>Wind <kbd>1</kbd>–<kbd>3</kbd> / <kbd>E</kbd> nearby</span><span>Couple <kbd>G</kbd> · Brace <kbd>B</kbd></span></p>
       </div>
+      </section>
     </main>
   </body>
 </html>

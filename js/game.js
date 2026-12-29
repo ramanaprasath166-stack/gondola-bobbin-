@@ -267,7 +267,13 @@ class Game {
     this.levelElapsed = 0;
     this.lastHudSecond = -1;
     this.keys = new Set();
-    this.unlockedLevels = 1;
+    this.storageKey = "gondola-bobbin-progress-v1";
+    this.settings = { showGuides: true, showHudWarnings: true };
+    const savedProgress = this.loadProgress();
+    this.unlockedLevels = savedProgress.unlockedLevels;
+    this.bestScore = savedProgress.bestScore;
+    this.settings = savedProgress.settings;
+    this.hasStarted = false;
     this.mechanic = null;
     this.objectives = null;
     this.mouseTarget = null;
@@ -296,6 +302,37 @@ class Game {
     document.getElementById("brace-toggle").addEventListener("click", this.onBraceButton);
     document.getElementById("retry-level").addEventListener("click", this.onRetryLevel);
     document.getElementById("continue-level").addEventListener("click", this.onContinueLevel);
+    document.getElementById("play-button").addEventListener("click", () => this.play());
+    document.getElementById("open-levels").addEventListener("click", () => {
+      this.updateMenuUI();
+      this.showScreen("level-select-screen");
+    });
+    document.getElementById("open-how-to-play").addEventListener("click", () => {
+      this.showScreen("how-to-play-screen");
+    });
+    document.getElementById("open-settings").addEventListener("click", () => {
+      this.updateSettingsInputs();
+      this.showScreen("settings-screen");
+    });
+    document.getElementById("game-menu").addEventListener("click", () => {
+      this.updateMenuUI();
+      this.showScreen("home-screen");
+    });
+    document.querySelectorAll("[data-screen]").forEach((button) => {
+      button.addEventListener("click", (event) => {
+        this.showScreen(event.currentTarget.dataset.screen);
+      });
+    });
+    document.getElementById("setting-guides").addEventListener("change", (event) => {
+      this.settings.showGuides = event.currentTarget.checked;
+      this.saveProgress();
+      this.updateGuideUI(this.guide.getState());
+    });
+    document.getElementById("setting-hud-warnings").addEventListener("change", (event) => {
+      this.settings.showHudWarnings = event.currentTarget.checked;
+      this.saveProgress();
+      document.getElementById("hud-warning").hidden = !this.settings.showHudWarnings;
+    });
     this.guide = new window.LevelGuide(
       levels,
       (state) => this.updateGuideUI(state),
@@ -310,6 +347,166 @@ class Game {
       () => this.onSeamComplete(),
     );
     this.resetLevel();
+    this.updateMenuUI();
+    this.updateSettingsInputs();
+    this.showScreen("home-screen");
+  }
+
+  loadProgress() {
+    const defaults = {
+      unlockedLevels: 1,
+      bestScore: 0,
+      settings: { showGuides: true, showHudWarnings: true },
+    };
+
+    try {
+      const stored = window.localStorage.getItem(this.storageKey);
+      if (stored === null) {
+        return defaults;
+      }
+
+      const saved = JSON.parse(stored);
+      if (
+        !saved ||
+        saved.version !== 1 ||
+        !Number.isInteger(saved.unlockedLevels) ||
+        saved.unlockedLevels < 1 ||
+        saved.unlockedLevels > this.levels.length ||
+        !Number.isSafeInteger(saved.bestScore) ||
+        saved.bestScore < 0 ||
+        !saved.settings ||
+        typeof saved.settings.showGuides !== "boolean" ||
+        typeof saved.settings.showHudWarnings !== "boolean"
+      ) {
+        throw new TypeError("Saved game progress has an invalid format.");
+      }
+
+      return {
+        unlockedLevels: saved.unlockedLevels,
+        bestScore: saved.bestScore,
+        settings: {
+          showGuides: saved.settings.showGuides,
+          showHudWarnings: saved.settings.showHudWarnings,
+        },
+      };
+    } catch (error) {
+      this.showStorageWarning(
+        "Saved progress could not be loaded. You can play, but progress may not persist.",
+        error,
+      );
+      return defaults;
+    }
+  }
+
+  saveProgress() {
+    const saved = {
+      version: 1,
+      unlockedLevels: this.unlockedLevels,
+      bestScore: this.bestScore,
+      settings: this.settings,
+    };
+
+    try {
+      window.localStorage.setItem(this.storageKey, JSON.stringify(saved));
+      document.getElementById("storage-warning").hidden = true;
+      return true;
+    } catch (error) {
+      this.showStorageWarning(
+        "Progress or settings could not be saved in this browser.",
+        error,
+      );
+      return false;
+    }
+  }
+
+  showStorageWarning(message, error) {
+    const warning = document.getElementById("storage-warning");
+    warning.textContent = message;
+    warning.hidden = false;
+    console.error(message, error);
+  }
+
+  updateMenuUI() {
+    document.getElementById("menu-unlocked").textContent =
+      `${this.unlockedLevels} / ${this.levels.length}`;
+    document.getElementById("menu-best-score").textContent = String(this.bestScore);
+    document.getElementById("play-button").textContent =
+      this.hasStarted ? "Resume" : "Play";
+
+    const levelList = document.getElementById("level-list");
+    levelList.replaceChildren();
+    this.levels.forEach((level, index) => {
+      const unlocked = index < this.unlockedLevels;
+      const button = document.createElement("button");
+      button.className = "level-card";
+      button.type = "button";
+      button.disabled = !unlocked;
+      button.setAttribute(
+        "aria-label",
+        `Level ${index + 1}: ${level.name}, ${unlocked ? "unlocked" : "locked"}`,
+      );
+
+      const title = document.createElement("strong");
+      title.textContent = `${index + 1}. ${level.name}`;
+      const seam = document.createElement("small");
+      seam.textContent = `Target seam · ${level.seam.join(" / ")}`;
+      const availability = document.createElement("span");
+      availability.textContent = unlocked ? "Unlocked · Select" : "Locked";
+      button.append(title, seam, availability);
+      button.addEventListener("click", () => this.startLevel(index));
+      levelList.appendChild(button);
+    });
+  }
+
+  updateSettingsInputs() {
+    document.getElementById("setting-guides").checked = this.settings.showGuides;
+    document.getElementById("setting-hud-warnings").checked =
+      this.settings.showHudWarnings;
+    document.getElementById("hud-warning").hidden = !this.settings.showHudWarnings;
+  }
+
+  showScreen(screenId) {
+    const screenIds = [
+      "home-screen",
+      "level-select-screen",
+      "how-to-play-screen",
+      "settings-screen",
+      "game-screen",
+    ];
+    if (!screenIds.includes(screenId)) {
+      throw new RangeError("The requested game screen does not exist.");
+    }
+
+    screenIds.forEach((id) => {
+      document.getElementById(id).hidden = id !== screenId;
+    });
+    if (screenId === "game-screen") {
+      this.start();
+      this.canvas.focus();
+    } else {
+      this.stop();
+      const screen = document.getElementById(screenId);
+      const focusTarget = screen.querySelector("button:not(:disabled), input");
+      if (focusTarget) {
+        focusTarget.focus();
+      }
+    }
+  }
+
+  play() {
+    if (!this.hasStarted) {
+      this.setLevel(0, true);
+      this.hasStarted = true;
+    }
+    this.showScreen("game-screen");
+    this.updateMenuUI();
+  }
+
+  startLevel(index) {
+    this.setLevel(index, true);
+    this.hasStarted = true;
+    this.updateMenuUI();
+    this.showScreen("game-screen");
   }
 
   start() {
@@ -323,6 +520,9 @@ class Game {
 
   stop() {
     this.running = false;
+    this.keys.clear();
+    this.jumpQueued = false;
+    this.mouseTarget = null;
     if (this.frameId !== null) {
       cancelAnimationFrame(this.frameId);
       this.frameId = null;
@@ -358,6 +558,10 @@ class Game {
   }
 
   onKeyDown(event) {
+    if (!this.running) {
+      return;
+    }
+
     const key = event.key.toLowerCase();
     if (["arrowleft", "arrowright", "arrowup", " ", "w", "a", "d", "e", "1", "2", "3"].includes(key)) {
       event.preventDefault();
@@ -688,7 +892,7 @@ class Game {
 
   updateGuideUI(state) {
     const panel = document.getElementById("guide-panel");
-    panel.hidden = !state.active;
+    panel.hidden = !state.active || !this.settings.showGuides;
     if (!state.active) {
       return;
     }
@@ -726,6 +930,11 @@ class Game {
 
   updateObjectiveUI(state) {
     document.getElementById("score").textContent = String(state.score);
+    if (state.score > this.bestScore) {
+      this.bestScore = state.score;
+      this.saveProgress();
+      this.updateMenuUI();
+    }
     document.getElementById("mistakes").textContent =
       `${state.mistakes} / ${state.maxMistakes}`;
     document.getElementById("objective-panel").hidden = !state.active;
@@ -1035,6 +1244,7 @@ class Game {
         `${state.spoolsRemaining} / ${state.spoolBudget}`;
     }
     const warning = document.getElementById("hud-warning");
+    warning.hidden = !this.settings.showHudWarnings;
     const windDirection = state.windDirection > 0 ? "right" : "left";
     const windStrength = state.windStrength > 1 ? "Strong " : "";
     if (state.spoolsRemaining === 0 && !state.complete) {
@@ -1213,7 +1423,15 @@ class Game {
       }
 
       this.guide.boarded();
-      this.unlockedLevels = Math.max(this.unlockedLevels, this.currentLevel + 2);
+      const previousUnlockedLevels = this.unlockedLevels;
+      this.unlockedLevels = Math.min(
+        this.levels.length,
+        Math.max(this.unlockedLevels, this.currentLevel + 2),
+      );
+      if (this.unlockedLevels !== previousUnlockedLevels) {
+        this.saveProgress();
+      }
+      this.updateMenuUI();
       if (this.currentLevel === 0) {
         this.updateObjectiveUI(this.objectives.getState());
         this.hint = "Level 1 complete! Level 2 is unlocked.";
@@ -1242,7 +1460,15 @@ class Game {
     }
 
     const nextLevel = this.currentLevel + 1;
-    this.unlockedLevels = Math.max(this.unlockedLevels, nextLevel + 1);
+    const previousUnlockedLevels = this.unlockedLevels;
+    this.unlockedLevels = Math.min(
+      this.levels.length,
+      Math.max(this.unlockedLevels, nextLevel + 1),
+    );
+    if (this.unlockedLevels !== previousUnlockedLevels) {
+      this.saveProgress();
+    }
+    this.updateMenuUI();
     this.updateUnlockUI();
     this.setLevel(nextLevel);
     this.hint = "New seam pattern. Wind the three sheaves.";
@@ -1465,4 +1691,3 @@ if (!(canvas instanceof HTMLCanvasElement)) {
 }
 
 const game = new Game(canvas, LEVELS);
-game.start();

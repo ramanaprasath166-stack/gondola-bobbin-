@@ -52,6 +52,212 @@ h1 {
   box-shadow: 0 24px 70px #0006;
 }
 
+.menu-screen {
+  min-height: 390px;
+  padding: clamp(18px, 5vw, 42px);
+  border: 1px solid #53686a;
+  border-radius: 12px;
+  background:
+    radial-gradient(ellipse at 50% 0%, #294047 0, transparent 62%),
+    #18262b;
+  box-shadow: 0 24px 70px #0006;
+}
+
+.menu-screen[hidden],
+.game-screen[hidden] {
+  display: none;
+}
+
+.menu-card {
+  width: min(100%, 680px);
+  margin: 0 auto;
+}
+
+.home-card {
+  padding-top: clamp(18px, 6vw, 48px);
+  text-align: center;
+}
+
+.menu-card h2 {
+  margin: 0 0 10px;
+  font-size: clamp(1.45rem, 4vw, 2rem);
+}
+
+.menu-card > p {
+  color: #b6c8c0;
+  font-size: 0.9rem;
+  line-height: 1.55;
+}
+
+.menu-summary {
+  display: flex;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin: 22px 0;
+}
+
+.menu-summary span {
+  min-width: 150px;
+  padding: 10px 14px;
+  border: 1px solid #405858;
+  border-radius: 6px;
+  background: #203136;
+  color: #a9b8b6;
+  font-size: 0.8rem;
+}
+
+.menu-summary strong {
+  margin-left: 6px;
+  color: #f1c97e;
+  font-variant-numeric: tabular-nums;
+}
+
+.menu-actions {
+  display: flex;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.menu-button,
+.level-card,
+.hud-menu-button {
+  min-height: 40px;
+  padding: 8px 14px;
+  border: 1px solid #53686a;
+  border-radius: 6px;
+  background: #263a3e;
+  color: #e2e8de;
+  font: inherit;
+  font-size: 0.82rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.menu-button:hover,
+.level-card:not(:disabled):hover,
+.hud-menu-button:hover {
+  border-color: #9cbd83;
+  background: #31483e;
+}
+
+.menu-button:focus-visible,
+.level-card:focus-visible,
+.hud-menu-button:focus-visible {
+  outline: 2px solid #f1c97e;
+  outline-offset: 2px;
+}
+
+.primary-button {
+  min-width: 130px;
+  border-color: #9cbd83;
+  background: #3e5a48;
+  color: #f2efe6;
+}
+
+.back-button {
+  margin-top: 20px;
+}
+
+.level-list {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(190px, 1fr));
+  gap: 10px;
+  margin-top: 20px;
+}
+
+.level-card {
+  min-height: 82px;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: center;
+  gap: 4px;
+  text-align: left;
+}
+
+.level-card strong {
+  color: #f1c97e;
+}
+
+.level-card small,
+.level-card span {
+  color: #a9b8b6;
+  font-size: 0.72rem;
+}
+
+.level-card:disabled {
+  border-color: #344346;
+  background: #1b282b;
+  color: #748582;
+  cursor: not-allowed;
+}
+
+.level-card:disabled strong,
+.level-card:disabled small,
+.level-card:disabled span {
+  color: #748582;
+}
+
+.how-to-list {
+  display: grid;
+  gap: 12px;
+  padding-left: 22px;
+  color: #d7e5dc;
+  font-size: 0.87rem;
+  line-height: 1.55;
+}
+
+.setting-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  margin: 18px 0;
+  padding: 13px;
+  border: 1px solid #405858;
+  border-radius: 6px;
+  background: #203136;
+  cursor: pointer;
+}
+
+.setting-row input {
+  width: 18px;
+  height: 18px;
+  margin: 2px 0 0;
+  accent-color: #b7d893;
+}
+
+.setting-row span {
+  display: grid;
+  gap: 4px;
+}
+
+.setting-row strong {
+  color: #e2e8de;
+  font-size: 0.85rem;
+}
+
+.setting-row small,
+.settings-save-status {
+  color: #a9b8b6;
+  font-size: 0.76rem;
+}
+
+.storage-warning {
+  margin: 0 0 12px;
+  padding: 10px 12px;
+  border: 1px solid #8e564a;
+  border-radius: 6px;
+  background: #352826;
+  color: #f0a47b;
+  font-size: 0.82rem;
+}
+
+.storage-warning[hidden] {
+  display: none;
+}
+
 .game-status {
   display: flex;
   flex-wrap: wrap;
@@ -162,6 +368,15 @@ h1 {
   color: #b9cbc2;
   font-size: 0.73rem;
   line-height: 1.35;
+}
+
+.hud-warning[hidden] {
+  display: none;
+}
+
+.hud-menu-button {
+  align-self: stretch;
+  min-height: 48px;
 }
 
 .hud-warning[data-state="warning"] {

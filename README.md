@@ -3,6 +3,10 @@
 A browser game with an 800 × 500 canvas, a pixel-art gondola valley, and a
 reusable animation loop configured for five levels.
 
+The title screen includes Play, station selection, a control guide, and settings.
+Unlocked stations, best score, and the guide/HUD preferences are saved in the
+browser's local storage on this device.
+
 ## Project structure
 
 - `index.html` contains the game page and canvas.
