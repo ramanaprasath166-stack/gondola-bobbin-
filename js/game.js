@@ -24,6 +24,22 @@ const BOBBINS = [
 ];
 const GONDOLA = { x: 177, y: 72 };
 
+function rectanglesOverlap(first, second) {
+  return first.x < second.x + second.width &&
+    first.x + first.width > second.x &&
+    first.y < second.y + second.height &&
+    first.y + first.height > second.y;
+}
+
+function inflateRectangle(rectangle, horizontal, vertical) {
+  return {
+    x: rectangle.x - horizontal,
+    y: rectangle.y - vertical,
+    width: rectangle.width + horizontal * 2,
+    height: rectangle.height + vertical * 2,
+  };
+}
+
 class Game {
   constructor(canvas, levels) {
     this.canvas = canvas;
@@ -121,6 +137,9 @@ class Game {
     if (["arrowleft", "arrowright", "arrowup", " ", "w", "a", "d"].includes(key)) {
       this.mouseTarget = null;
     }
+    if (!event.repeat && ["e", "1", "2", "3", "g", "b"].includes(key)) {
+      this.mouseTarget = null;
+    }
     if (!event.repeat && [" ", "arrowup", "w"].includes(key)) {
       this.jumpQueued = true;
     }
@@ -152,17 +171,22 @@ class Game {
     if (event.button !== 0) {
       return;
     }
+    this.mouseTarget = null;
 
     const bounds = this.canvas.getBoundingClientRect();
     const x = ((event.clientX - bounds.left) / bounds.width) * WORLD_WIDTH;
     const y = ((event.clientY - bounds.top) / bounds.height) * WORLD_HEIGHT;
+    const pointerBounds = { x, y, width: 1, height: 1 };
     const sheaveIndex = BOBBINS.findIndex(
-      (item) => Math.abs(item.x - x) <= 5 && Math.abs(item.y - y) <= 6,
+      (_, index) => rectanglesOverlap(
+        pointerBounds,
+        inflateRectangle(this.getSheaveBounds(index), 4, 4),
+      ),
     );
 
     if (sheaveIndex !== -1) {
       if (this.isNearSheave(sheaveIndex)) {
-        this.windSheave(sheaveIndex);
+        this.windSheave(sheaveIndex, "player");
       } else {
         this.mouseTarget = {
           x: BOBBINS[sheaveIndex].x,
@@ -172,7 +196,7 @@ class Game {
         };
         this.hint = `Heading to sheave ${String.fromCharCode(65 + sheaveIndex)}.`;
       }
-    } else if (Math.abs(GONDOLA.x - x) <= 8 && Math.abs(GONDOLA.y - y) <= 10) {
+    } else if (rectanglesOverlap(pointerBounds, inflateRectangle(this.getGondolaBounds(), 2, 2))) {
       if (this.isNearGondola()) {
         this.interact();
       } else {
@@ -189,10 +213,12 @@ class Game {
   }
 
   onWindButton(event) {
+    this.mouseTarget = null;
     this.windSheave(Number(event.currentTarget.dataset.wind));
   }
 
   onGearButton() {
+    this.mouseTarget = null;
     this.mechanic.toggleCoupled();
     this.hint = this.mechanic.coupled
       ? "Gears coupled: winding a sheave also turns the next one clockwise."
@@ -201,6 +227,7 @@ class Game {
   }
 
   onBraceButton() {
+    this.mouseTarget = null;
     this.mechanic.toggleBrace();
     this.hint = this.mechanic.braced
       ? "Crosswind brace set. Wind is steady."
@@ -268,17 +295,33 @@ class Game {
       this.jumpQueued = false;
     }
 
-    const previousBottom = this.player.y + PLAYER_HEIGHT;
+    const previousBounds = this.getPlayerBounds();
+    const previousBottom = previousBounds.y + previousBounds.height;
     this.player.velocityY += 230 * deltaTime;
     this.player.y += this.player.velocityY * deltaTime;
     this.grounded = false;
 
     if (this.player.velocityY >= 0) {
+      const currentBounds = this.getPlayerBounds();
+      const currentBottom = currentBounds.y + currentBounds.height;
       for (const platform of PLATFORMS) {
-        const bottom = this.player.y + PLAYER_HEIGHT;
-        const overlaps = this.player.x + PLAYER_WIDTH > platform.x &&
-          this.player.x < platform.x + platform.width;
-        if (overlaps && previousBottom <= platform.y && bottom >= platform.y) {
+        const playerFootprint = {
+          x: currentBounds.x,
+          y: platform.y,
+          width: currentBounds.width,
+          height: 1,
+        };
+        const platformTop = {
+          x: platform.x,
+          y: platform.y,
+          width: platform.width,
+          height: 1,
+        };
+        if (
+          rectanglesOverlap(playerFootprint, platformTop) &&
+          previousBottom <= platform.y &&
+          currentBottom >= platform.y
+        ) {
           this.player.y = platform.y - PLAYER_HEIGHT;
           this.player.velocityY = 0;
           this.grounded = true;
@@ -291,6 +334,7 @@ class Game {
       this.player.x = 12;
       this.player.y = 81;
       this.player.velocityY = 0;
+      this.mouseTarget = null;
       this.hint = "The valley caught you. Try that jump again!";
     }
 
@@ -298,7 +342,7 @@ class Game {
       this.isNearSheave(this.mouseTarget.sheaveIndex)) {
       const sheaveIndex = this.mouseTarget.sheaveIndex;
       this.mouseTarget = null;
-      this.windSheave(sheaveIndex);
+      this.windSheave(sheaveIndex, "player");
     } else if (this.mouseTarget && this.mouseTarget.action === "interact" &&
       this.isNearGondola()) {
       this.mouseTarget = null;
@@ -306,23 +350,70 @@ class Game {
     }
   }
 
+  getPlayerBounds() {
+    return {
+      x: this.player.x,
+      y: this.player.y,
+      width: PLAYER_WIDTH,
+      height: PLAYER_HEIGHT,
+    };
+  }
+
+  getSheaveBounds(index) {
+    return {
+      x: BOBBINS[index].x - 4,
+      y: BOBBINS[index].y - 4,
+      width: 9,
+      height: 10,
+    };
+  }
+
+  getGondolaBounds() {
+    return { x: 166, y: 71, width: 21, height: 12 };
+  }
+
   isNearSheave(index) {
-    const playerCenter = this.player.x + PLAYER_WIDTH / 2;
+    if (!Number.isInteger(index) || index < 0 || index >= BOBBINS.length || !this.grounded) {
+      return false;
+    }
+
     const platform = PLATFORMS.find(
       (item) => BOBBINS[index].x >= item.x && BOBBINS[index].x <= item.x + item.width,
     );
-    return Math.abs(playerCenter - BOBBINS[index].x) < 11 &&
-      Boolean(platform) &&
-      Math.abs(this.player.y + PLAYER_HEIGHT - platform.y) < 14;
+    if (!platform || Math.abs(this.player.y + PLAYER_HEIGHT - platform.y) > 1) {
+      return false;
+    }
+
+    return rectanglesOverlap(
+      this.getPlayerBounds(),
+      inflateRectangle(this.getSheaveBounds(index), 7, 7),
+    );
   }
 
   isNearGondola() {
-    const playerCenter = this.player.x + PLAYER_WIDTH / 2;
-    return Math.abs(playerCenter - GONDOLA.x) < 13 &&
-      Math.abs(this.player.y + PLAYER_HEIGHT - 83) < 13;
+    if (!this.grounded || Math.abs(this.player.y + PLAYER_HEIGHT - 83) > 1) {
+      return false;
+    }
+    return rectanglesOverlap(
+      this.getPlayerBounds(),
+      inflateRectangle(this.getGondolaBounds(), 7, 4),
+    );
   }
 
-  windSheave(index) {
+  windSheave(index, source = "remote") {
+    if (!Number.isInteger(index) || index < 0 || index >= BOBBINS.length) {
+      throw new RangeError("Sheave index is outside the configured sheaves.");
+    }
+    if (source !== "player" && source !== "remote") {
+      throw new TypeError("Sheave winding source must be player or remote.");
+    }
+
+    if (source === "player" && !this.isNearSheave(index)) {
+      this.hint = `Move beside sheave ${String.fromCharCode(65 + index)} to wind it.`;
+      this.render();
+      return false;
+    }
+
     if (!this.mechanic.wind(index)) {
       this.hint = "That seam is already complete. Head to the gondola.";
       this.render();
@@ -355,10 +446,7 @@ class Game {
 
     state.wraps.forEach((wraps, index) => {
       document.getElementById(`winding-${index}`).textContent = String(wraps);
-      document.getElementById(`sheave-${index}`).setAttribute(
-        "aria-label",
-        `Wind sheave ${String.fromCharCode(65 + index)}. Current wraps ${wraps}; target ${state.pattern[index]}.`,
-      );
+      this.updateSheaveState(index, state);
     });
     document.getElementById("thread-progress").textContent = `${state.matchedCount} / 3`;
     document.getElementById("matched-progress").textContent = `${state.matchedCount} / 3`;
@@ -373,12 +461,70 @@ class Game {
     document.getElementById("brace-toggle").setAttribute("aria-pressed", String(state.braced));
     document.getElementById("brace-toggle").textContent =
       `Crosswind brace: ${state.braced ? "on" : "off"} · B`;
+    this.updateGondolaState(state);
+  }
+
+  getSheaveState(index, state) {
+    if (state.wraps[index] === state.pattern[index]) {
+      return { value: "aligned", label: "Aligned" };
+    }
+    if (this.isNearSheave(index)) {
+      return { value: "in-range", label: "In reach" };
+    }
+    return { value: "ready", label: "Ready" };
+  }
+
+  updateSheaveState(index, state) {
+    const wraps = state.wraps[index];
+    const sheaveButton = document.getElementById(`sheave-${index}`);
+    const labelElement = document.getElementById(`sheave-state-${index}`);
+    const sheaveState = this.getSheaveState(index, state);
+    sheaveButton.setAttribute(
+      "aria-label",
+      `Wind sheave ${String.fromCharCode(65 + index)}. Current wraps ${wraps}; target ${state.pattern[index]}; ${sheaveState.label}.`,
+    );
+    this.setObjectState(sheaveButton, labelElement, sheaveState);
+  }
+
+  setObjectState(element, labelElement, state) {
+    if (element.dataset.state !== state.value) {
+      element.dataset.state = state.value;
+    }
+    if (labelElement.textContent !== state.label) {
+      labelElement.textContent = state.label;
+    }
+  }
+
+  updateGondolaState(state) {
+    const gondolaState = document.getElementById("gondola-state");
+    const nextState = state.complete
+      ? this.isNearGondola()
+        ? { value: "in-range", label: "Ready · press E" }
+        : { value: "unlocked", label: "Seam matched" }
+      : { value: "locked", label: "Locked · match seam" };
+    this.setObjectState(gondolaState, gondolaState, nextState);
+  }
+
+  updateObjectStates() {
+    if (!this.mechanic) {
+      return;
+    }
+    const state = this.mechanic.getState();
+    state.wraps.forEach((_, index) => {
+      this.updateSheaveState(index, state);
+    });
+    this.updateGondolaState(state);
   }
 
   interact() {
+    if (this.mechanic.complete && this.isNearGondola()) {
+      this.boardGondola();
+      return;
+    }
+
     const sheaveIndex = BOBBINS.findIndex((_, index) => this.isNearSheave(index));
     if (sheaveIndex !== -1) {
-      this.windSheave(sheaveIndex);
+      this.windSheave(sheaveIndex, "player");
       return;
     }
 
@@ -391,13 +537,27 @@ class Game {
       return;
     }
 
+    this.boardGondola();
+  }
+
+  boardGondola() {
+    if (!this.mechanic.complete || !this.isNearGondola()) {
+      this.hint = this.mechanic.complete
+        ? "Move into the gondola boarding area first."
+        : "Match all three seam marks before boarding the gondola.";
+      this.render();
+      return false;
+    }
+
     if (this.currentLevel === this.levels.length - 1) {
       this.hint = "All five routes cleared! What a lovely ride.";
-      return;
+      this.render();
+      return true;
     }
 
     this.setLevel(this.currentLevel + 1);
     this.hint = "New seam pattern. Wind the three sheaves.";
+    return true;
   }
 
   drawMountain(context, center, base, height, color) {
@@ -422,6 +582,9 @@ class Game {
     const x = Math.round(bobbin.x);
     const y = Math.round(bobbin.y);
     const wraps = this.mechanic.wraps[index];
+    const aligned = wraps === this.mechanic.pattern[index];
+    context.fillStyle = aligned ? "#b7d893" : this.isNearSheave(index) ? "#f4d28a" : "#283d49";
+    context.fillRect(x - 5, y - 5, 11, 12);
     context.fillStyle = "#283d49";
     context.fillRect(x - 4, y - 4, 9, 10);
     context.fillStyle = "#f4d28a";
@@ -552,6 +715,7 @@ class Game {
     document.getElementById("level-count").textContent =
       `${this.currentLevel + 1} / ${this.levels.length}`;
     document.getElementById("game-hint").textContent = this.hint;
+    this.updateObjectStates();
   }
 }
 

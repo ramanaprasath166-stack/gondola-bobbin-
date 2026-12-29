@@ -126,6 +126,15 @@ h1 {
   font-size: 0.75rem;
 }
 
+.object-state {
+  color: #d3b683;
+}
+
+.object-state[data-state="unlocked"],
+.object-state[data-state="in-range"] {
+  color: #b7d893;
+}
+
 .wind-state[data-sway="-1"],
 .wind-state[data-sway="1"] {
   color: #f1c97e;
@@ -179,6 +188,19 @@ h1 {
 .sheave-button small {
   color: #9eb5ad;
   font-size: 0.68rem;
+}
+
+.sheave-button[data-state="aligned"] {
+  border-color: #8dbb86;
+}
+
+.sheave-button[data-state="in-range"] {
+  box-shadow: inset 0 0 0 1px #e3c878;
+}
+
+.sheave-button[data-state="aligned"] small,
+.sheave-button[data-state="in-range"] small {
+  color: #c6df9e;
 }
 
 .sheave-button:hover,

@@ -83,8 +83,8 @@ class SheaveMechanic {
     );
   }
 
-  notify() {
-    this.onChange({
+  getState() {
+    return {
       pattern: [...this.pattern],
       wraps: [...this.wraps],
       coupled: this.coupled,
@@ -92,7 +92,11 @@ class SheaveMechanic {
       sway: this.sway,
       matchedCount: this.matchedCount,
       complete: this.complete,
-    });
+    };
+  }
+
+  notify() {
+    this.onChange(this.getState());
   }
 }
 

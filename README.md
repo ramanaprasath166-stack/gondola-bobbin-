@@ -20,6 +20,10 @@ crosswind can sway thread into a neighbor. Brace with B to wind steadily.
 Click a sheave to walk over and wind it. Once all three wraps match the seam,
 reach the gondola and press E to continue.
 
+Player interactions require grounded sprite overlap with the sheave or gondola
+hitbox. The loom labels each sheave as ready, in reach, or aligned, and shows
+when the gondola is locked or ready to board.
+
 Level configuration, drawing, and input are in `js/game.js`; the reusable
 wind/coupling/crosswind logic is in `js/sheave-mechanic.js`. Call
 `game.setLevel(index)` to load another configured level.
